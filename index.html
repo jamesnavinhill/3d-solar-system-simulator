@@ -10654,7 +10654,7 @@
       return E;
     }
 
-    function computeOrbitalPosition(a, e, incDeg, omegaDeg, M, targetVec, ascNodeDeg = 0) {
+    function computeOrbitalPosition(a, e, incDeg, omegaDeg, M, targetVec, ascNodeDeg = 0, mirrorZ = false) {
       const E = solveKepler(M, e);
       const b = a * Math.sqrt(1 - e * e);
       // Gerak prograde berlawanan jarum jam (CCW) dilihat dari Kutub Utara Ekliptika (+Y)
@@ -10679,12 +10679,13 @@
       const x3 = x1 * cosA + z2 * sinA;
       const z3 = -x1 * sinA + z2 * cosA;
 
-      targetVec.set(x3, y2, z3);
+      // mirrorZ: objek bingkai galaksi dicerminkan di Z (Bima Sakti berputar CW dari Kutub Utara Galaksi)
+      targetVec.set(x3, y2, mirrorZ ? -z3 : z3);
       return targetVec;
     }
 
     // ===== BAGIAN: JS_06_SUB_ORBIT_ATMOSFER =====
-    function createOrbitLine(a, e, incDeg, omegaDeg, colorHex, opacity = 0.28, ascNodeDeg = 0) {
+    function createOrbitLine(a, e, incDeg, omegaDeg, colorHex, opacity = 0.28, ascNodeDeg = 0, mirrorZ = false) {
       const segments = (e > 0.3 || a > 200) ? 360 : 256;
       const b = a * Math.sqrt(1 - e * e);
       const inc = THREE.MathUtils.degToRad(incDeg || 0);
@@ -10707,7 +10708,7 @@
         const z2 = z1 * cosI;
         const x3 = x1 * cosA + z2 * sinA;
         const z3 = -x1 * sinA + z2 * cosA;
-        points.push(new THREE.Vector3(x3, y2, z3));
+        points.push(new THREE.Vector3(x3, y2, mirrorZ ? -z3 : z3));
       }
       return createAaPolylineMesh(points, {
         color: colorHex,
@@ -15504,7 +15505,7 @@ transformed = vec3(
         gcGroup.add(gcSprite);
         milkyWayGroup.add(gcGroup);
 
-        computeOrbitalPosition(a, e, inc, omega, phase, gcGroup.position, asc);
+        computeOrbitalPosition(a, e, inc, omega, phase, gcGroup.position, asc, true);
         globularEntities.push({ group: gcGroup, a, e, inc, omega, asc, speed, phase });
         if (i === 0) omegaCentauriGroup = gcGroup;
       }
@@ -15581,7 +15582,7 @@ transformed = vec3(
       }
 
       function addSatelliteOrbitLine(a, e, inc, omega, asc, colorHex, baseOp = 0.22) {
-        const line = createOrbitLine(a, e, inc, omega, colorHex, 0, asc);
+        const line = createOrbitLine(a, e, inc, omega, colorHex, 0, asc, true);
         line.visible = state.showSatGalaxyOrbits;
         galaxyFadeItems.push({ mat: line.material, baseOpacity: baseOp });
         milkyWayGroup.add(line);
@@ -15603,7 +15604,7 @@ transformed = vec3(
         spinSpeed: 0.22,    // Rotasi internal galaksi spiral berpalang katai LMC
         phase: 0.12,        // Baru melewati pericenter di belahan selatan (bawah) dan mulai bergerak naik
       };
-      computeOrbitalPosition(lmcEntity.a, lmcEntity.e, lmcEntity.inc, lmcEntity.omega, lmcEntity.phase, lmcEntity.group.position, lmcEntity.asc);
+      computeOrbitalPosition(lmcEntity.a, lmcEntity.e, lmcEntity.inc, lmcEntity.omega, lmcEntity.phase, lmcEntity.group.position, lmcEntity.asc, true);
       addSatelliteOrbitLine(lmcEntity.a, lmcEntity.e, lmcEntity.inc, lmcEntity.omega, lmcEntity.asc, 0x60a5fa, 0.26);
 
       const smcBuilt = addSatelliteGalaxy(isMobileDevice ? 750 : 1100, 68, 46, -0.35, 0xbae6fd, 0xe2e8f0);
@@ -15620,7 +15621,7 @@ transformed = vec3(
         spinSpeed: 0.14,
         phase: 0.85,
       };
-      computeOrbitalPosition(smcEntity.relA, smcEntity.relE, smcEntity.relInc, smcEntity.relOmega, smcEntity.phase, smcEntity.group.position, smcEntity.relAsc);
+      computeOrbitalPosition(smcEntity.relA, smcEntity.relE, smcEntity.relInc, smcEntity.relOmega, smcEntity.phase, smcEntity.group.position, smcEntity.relAsc, true);
       smcEntity.group.position.add(lmcEntity.group.position);
 
       // 5 Galaksi Satelit Katai Terkonfirmasi Lainnya (Sgr dSph menembus polar secara akurat; sisanya bersih di luar piringan)
@@ -15674,7 +15675,7 @@ transformed = vec3(
           spinSpeed: cfg.spinSpeed,
           phase: cfg.phase,
         };
-        computeOrbitalPosition(ent.a, ent.e, ent.inc, ent.omega, ent.phase, ent.group.position, ent.asc);
+        computeOrbitalPosition(ent.a, ent.e, ent.inc, ent.omega, ent.phase, ent.group.position, ent.asc, true);
         addSatelliteOrbitLine(ent.a, ent.e, ent.inc, ent.omega, ent.asc, cfg.orbitCol, 0.16);
         satelliteGalaxyEntities.push(ent);
       });
@@ -15782,7 +15783,7 @@ transformed = vec3(
 
             void main() {
               float ndv = max(0.0, dot(normalize(vNormalView), normalize(vViewDir)));
-              vec3 flowPos = vLocalPos * vec3(3.2, 4.4, 3.2) + vec3(0.0, -uTime * 0.18, uTime * 0.06);
+              vec3 flowPos = vLocalPos * vec3(3.2, 4.4, 3.2) + vec3(0.0, -uTime * 0.18, -uTime * 0.06);
               float fbm = lobeFbm(flowPos);
               float limbFeather = smoothstep(0.0, max(0.08, ${limbSoft.toFixed(2)} - 0.08 * fbm), ndv);
               float rimBand = pow(clamp(1.0 - ndv, 0.0, 1.0), ${fresnelPow.toFixed(2)}) * limbFeather;
@@ -17603,7 +17604,7 @@ transformed = vec3(
         cameraTransition.duration = modeTransition.duration;
         cameraTransition.startCamPos.copy(camera.position);
         cameraTransition.startTarget.copy(controls.target);
-        cameraTransition.desiredOffset.set(-696, 720, -953);
+        cameraTransition.desiredOffset.set(-696, 720, 953);
 
         scheduleTelemetryDrawerUpdate(MILKY_WAY_TELEMETRY);
       }
@@ -17827,7 +17828,7 @@ transformed = vec3(
         cameraTransition.duration = 1.45;
         cameraTransition.startCamPos.copy(camera.position);
         cameraTransition.startTarget.copy(controls.target);
-        cameraTransition.desiredOffset.set(-696, 720, -953);
+        cameraTransition.desiredOffset.set(-696, 720, 953);
         updateTelemetryDrawer(MILKY_WAY_TELEMETRY);
         if (isRecording) syncAllOrbitLinesVisibility();
         syncHudAuraForContext();
@@ -23040,28 +23041,28 @@ transformed = vec3(
         for (let i = 0; i < globularEntities.length; i++) {
           const gc = globularEntities[i];
           const M = gc.phase + state.galaxyTime * gc.speed;
-          computeOrbitalPosition(gc.a, gc.e, gc.inc, gc.omega, M, gc.group.position, gc.asc);
+          computeOrbitalPosition(gc.a, gc.e, gc.inc, gc.omega, M, gc.group.position, gc.asc, true);
         }
 
         // Animasi Orbit Polar & Rotasi Internal Awan Magellan Besar (LMC) + Pasangan Biner SMC
         if (lmcEntity) {
           const Mlmc = lmcEntity.phase + state.galaxyTime * lmcEntity.orbitSpeed;
-          computeOrbitalPosition(lmcEntity.a, lmcEntity.e, lmcEntity.inc, lmcEntity.omega, Mlmc, lmcEntity.group.position, lmcEntity.asc);
-          lmcEntity.spinMesh.rotation.y += lmcEntity.spinSpeed * effectiveDt * state.helicalSpeedScale;
+          computeOrbitalPosition(lmcEntity.a, lmcEntity.e, lmcEntity.inc, lmcEntity.omega, Mlmc, lmcEntity.group.position, lmcEntity.asc, true);
+          lmcEntity.spinMesh.rotation.y -= lmcEntity.spinSpeed * effectiveDt * state.helicalSpeedScale;
         }
         if (smcEntity && lmcEntity) {
           const Msmc = smcEntity.phase + state.galaxyTime * smcEntity.relSpeed;
-          computeOrbitalPosition(smcEntity.relA, smcEntity.relE, smcEntity.relInc, smcEntity.relOmega, Msmc, smcEntity.group.position, smcEntity.relAsc);
+          computeOrbitalPosition(smcEntity.relA, smcEntity.relE, smcEntity.relInc, smcEntity.relOmega, Msmc, smcEntity.group.position, smcEntity.relAsc, true);
           smcEntity.group.position.add(lmcEntity.group.position);
-          smcEntity.spinMesh.rotation.y += smcEntity.spinSpeed * effectiveDt * state.helicalSpeedScale;
+          smcEntity.spinMesh.rotation.y -= smcEntity.spinSpeed * effectiveDt * state.helicalSpeedScale;
         }
 
         // Animasi Orbit 3D & Rotasi Galaksi Satelit Katai Terkonfirmasi Lainnya
         for (let i = 0; i < satelliteGalaxyEntities.length; i++) {
           const sat = satelliteGalaxyEntities[i];
           const Msat = sat.phase + state.galaxyTime * sat.orbitSpeed;
-          computeOrbitalPosition(sat.a, sat.e, sat.inc, sat.omega, Msat, sat.group.position, sat.asc);
-          sat.spinMesh.rotation.y += sat.spinSpeed * effectiveDt * state.helicalSpeedScale;
+          computeOrbitalPosition(sat.a, sat.e, sat.inc, sat.omega, Msat, sat.group.position, sat.asc, true);
+          sat.spinMesh.rotation.y -= sat.spinSpeed * effectiveDt * state.helicalSpeedScale;
         }
       }
 
@@ -23964,8 +23965,9 @@ transformed = vec3(
 
         if (cameraTransition.active) {
           if (state.mode === 'galaxy' && state.galaxyFollowSun && deltaGalAng !== 0) {
-            cameraTransition.desiredOffset.applyAxisAngle(axisY, deltaGalAng);
-            cameraTransition.desiredTargetOffset.applyAxisAngle(axisY, deltaGalAng);
+            // Sudut orbit Matahari berkurang tiap frame (galaksi CW dari Kutub Utara Galaksi): putar kamera berlawanan tanda
+            cameraTransition.desiredOffset.applyAxisAngle(axisY, -deltaGalAng);
+            cameraTransition.desiredTargetOffset.applyAxisAngle(axisY, -deltaGalAng);
           } else if (daySideLockActive && dayOrbitDeltaAng !== 0) {
             cameraTransition.desiredOffset.applyAxisAngle(_dayEclUp, dayOrbitDeltaAng);
           }
@@ -24009,7 +24011,7 @@ transformed = vec3(
             // arah kamera ikut berputar mulus seiring gerak orbit (sambil tetap bebas digerakkan OrbitControls)
             if (state.mode === 'galaxy' && state.galaxyFollowSun && deltaGalAng !== 0) {
               tempVec.subVectors(camera.position, controls.target);
-              tempVec.applyAxisAngle(axisY, deltaGalAng);
+              tempVec.applyAxisAngle(axisY, -deltaGalAng);
               camera.position.copy(controls.target).add(tempVec);
             } else if (daySideLockActive && dayOrbitDeltaAng !== 0) {
               tempVec.subVectors(camera.position, controls.target);
