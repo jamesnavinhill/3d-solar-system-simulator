@@ -8613,6 +8613,7 @@
         recOrbitsHint: 'Ikut rekam garis orbit yang aktif di lapisan.',
         recUnsupported: 'Browser ini belum mendukung perekaman kanvas WebGL secara langsung.',
         recFailed: 'Gagal menyimpan rekaman. Coba FPS 30 atau mode Layar.',
+        recPartial: 'Rekaman terhenti di tengah jalan karena error encoder. Bagian yang sempat terekam tetap disimpan.',
         ctrlPanelTitle: 'Kontrol Simulasi',
         ctrlPanelShort: 'Kontrol',
         hideTitle: 'Sembunyikan',
@@ -8880,6 +8881,7 @@
         recOrbitsHint: 'Include active orbit lines from layers in the video.',
         recUnsupported: 'This browser does not support direct WebGL canvas recording.',
         recFailed: 'Failed to save recording. Try 30 FPS or Screen aspect mode.',
+        recPartial: 'Recording stopped midway because of an encoder error. The part that was captured has been saved.',
         ctrlPanelTitle: 'Simulation Controls',
         ctrlPanelShort: 'Controls',
         hideTitle: 'Hide',
@@ -20467,6 +20469,7 @@ transformed = vec3(
                   encoder = new VideoEncoder({
                     output: (chunk, meta) => {
                       try { muxer.addVideoChunk(chunk, meta); chunks++; } catch (err) { self.postMessage({ type: 'error', message: String(err) }); }
+                      self.postMessage({ type: 'queue', queue: encoder ? encoder.encodeQueueSize : 0 });
                     },
                     error: (err) => self.postMessage({ type: 'error', message: String(err) }),
                   });
@@ -20545,6 +20548,7 @@ transformed = vec3(
         workerBlobUrl: null,
         pendingFrames: 0,
         workerQueue: 0,
+        lastWorkerMsgMs: performance.now(),
         encoder: null,
         muxer: null,
         target: null,
@@ -20583,8 +20587,11 @@ transformed = vec3(
         rec.worker.onmessage = (e) => {
           const msg = e.data;
           if (!msg) return;
+          rec.lastWorkerMsgMs = performance.now();
           if (msg.type === 'ack') {
             rec.pendingFrames = Math.max(0, rec.pendingFrames - 1);
+            rec.workerQueue = msg.queue || 0;
+          } else if (msg.type === 'queue') {
             rec.workerQueue = msg.queue || 0;
           } else if (msg.type === 'error') {
             console.error('Worker VideoEncoder error:', msg.message);
@@ -20636,12 +20643,28 @@ transformed = vec3(
       return true;
     }
 
+    // Gerbang backpressure Worker. Antrean encoder di Worker hanya diperbarui lewat pesan ack/queue; bila tak ada frame tertunda
+    // dan lama tak ada kabar, anggap antrean sudah kosong agar capture (dan loop locked-step) tidak macet permanen oleh nilai basi
+    function isWcWorkerBusy(r) {
+      if (r.workerQueue > 3 && r.pendingFrames === 0 && performance.now() - r.lastWorkerMsgMs > 1000) r.workerQueue = 0;
+      return r.pendingFrames > 3 || r.workerQueue > 3;
+    }
+
     // Dipanggil sekali per frame setelah composer.render() — VSync anti-skip + Worker offload (Desktop) / Main Thread stabil (Mobile)
     function captureRecordingFrame() {
       const r = wcRec;
-      if (!r || r.stopping || r.fatalError) return;
+      if (!r || r.stopping) return;
+      if (r.fatalError) {
+        // Encoder rusak: hentikan rekaman otomatis; stopWcRecording memeriksa apakah bagian yang sempat terekam layak disimpan
+        if (!r.fatalHandled) {
+          r.fatalHandled = true;
+          console.error('Rekaman dihentikan otomatis karena error encoder:', r.fatalError);
+          setTimeout(() => { if (wcRec === r) stopWcRecording(); }, 0);
+        }
+        return;
+      }
       if (r.worker) {
-        if (r.pendingFrames > 3 || r.workerQueue > 3) return;
+        if (isWcWorkerBusy(r)) return;
       } else if (!r.encoder || r.encoder.state !== 'configured' || r.encoder.encodeQueueSize > 3) {
         return;
       }
@@ -20768,6 +20791,13 @@ transformed = vec3(
           r.target = null;
           r.chunkStorage = null;
         }
+        // Buang file yang jelas rusak: hanya segelintir frame dibanding lamanya rekaman (mode locked-step tidak terikat waktu nyata)
+        if (!r.lockedStep && r.count > 0) {
+          const elapsedSec = (performance.now() - r.startMs) / 1000;
+          if (elapsedSec > 3 && r.count < Math.max(10, elapsedSec * r.fps * 0.05)) {
+            throw new Error('Rekaman tidak valid: hanya ' + r.count + ' frame dalam ' + elapsedSec.toFixed(1) + ' detik');
+          }
+        }
         const blob = new Blob(outBuffers, { type: 'video/mp4' });
         outBuffers = null;
         const url = URL.createObjectURL(blob);
@@ -20777,6 +20807,7 @@ transformed = vec3(
         a.download = `${getRecordingSubjectSlug()}-${r.label}-${r.fps}fps-${stamp}.mp4`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 60000);
+        if (r.fatalError) alert(uiStr('recPartial'));
       } catch (e) {
         console.error('Gagal menyimpan rekaman', e);
         if (r.worker) { try { r.worker.terminate(); } catch (_) {} }
@@ -22868,7 +22899,7 @@ transformed = vec3(
         const encReady = wcRec.worker || (wcRec.encoder && wcRec.encoder.state === 'configured');
         if (encReady) {
           const encFull = wcRec.worker
-            ? (wcRec.pendingFrames > 3 || wcRec.workerQueue > 3)
+            ? isWcWorkerBusy(wcRec)
             : (wcRec.encoder.encodeQueueSize > 3);
           if (encFull) return;
           if (wcRec.count > 0 && performance.now() + wcRec.frameMs * 0.28 < wcRec.nextCaptureMs) return;
