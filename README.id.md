@@ -90,8 +90,8 @@ Proyek ini berbentuk **single-file HTML** tanpa proses *build* atau instalasi de
 
 1. **Unduh / Clone Repositori:**
    ```bash
-   git clone https://github.com/kenzohikari/3d-simulasi-tata-surya.git
-   cd 3d-simulasi-tata-surya
+   git clone https://github.com/kenzohikari/3d-solar-system-simulator.git
+   cd 3d-solar-system-simulator
    ```
 2. **Jalankan Server HTTP Lokal** *(pilih salah satu)*:
    - **Python 3:**

@@ -90,8 +90,8 @@ This project is a **single-file HTML** application with no build step or local p
 
 1. **Clone the Repository:**
    ```bash
-   git clone https://github.com/kenzohikari/3d-simulasi-tata-surya.git
-   cd 3d-simulasi-tata-surya
+   git clone https://github.com/kenzohikari/3d-solar-system-simulator.git
+   cd 3d-solar-system-simulator
    ```
 2. **Start a Local HTTP Server** *(pick one)*:
    - **Python 3:**
