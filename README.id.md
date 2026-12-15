@@ -1,4 +1,4 @@
-# 🌌 Simulasi Interaktif Tata Surya & Galaksi 3D
+# 🌌 Simulator Tata Surya & Bima Sakti 3D
 
 🌐 **Bahasa:** [English](README.md) | **Bahasa Indonesia**
 

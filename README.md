@@ -1,4 +1,4 @@
-# 🌌 Interactive 3D Solar System & Milky Way Simulation
+# 🌌 3D Solar System & Milky Way Simulator
 
 🌐 **Language:** **English** | [Bahasa Indonesia](README.id.md)
 
