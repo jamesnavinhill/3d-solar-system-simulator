@@ -2442,7 +2442,7 @@
   <!-- Lapisan Label Objek Langit 2D Terproyeksi -->
   <div id="labels-layer"></div>
 
-  <!-- Indikator Rekaman Mengambang (dapat digeser bebas; default di samping Zoom In di desktop & di atas panel navigasi di mobile) -->
+  <!-- Indikator Rekaman Mengambang (dapat digeser bebas; default di sebelah kiri kapsul aksi kanan atas di desktop & di atas panel navigasi di mobile) -->
   <div
     id="floating-rec-badge"
     title="Geser untuk memindahkan posisi indikator rekam"
@@ -20324,6 +20324,7 @@ transformed = vec3(
       document.body.classList.toggle('cinematic-hidden', hide);
       if (btnRestoreHud) btnRestoreHud.setAttribute('aria-hidden', hide ? 'false' : 'true');
       if (!hide && typeof updateHudOffset === 'function') updateHudOffset();
+      if (typeof positionFloatingRecBadge === 'function') positionFloatingRecBadge();
     }
 
     btnCinematicMode.addEventListener('click', () => setCinematicHidden(true));
@@ -20380,18 +20381,44 @@ transformed = vec3(
       const bh = badgeRect.height || 36;
 
       if (vw >= 640) {
-        // Desktop: default tepat di sebelah kiri tombol Zoom In
-        const zoomInBtn = document.getElementById('btn-quick-zoom-in');
-        const brandPill = document.querySelector('#top-hud-left > div:first-child');
-        if (zoomInBtn) {
-          const zRect = zoomInBtn.getBoundingClientRect();
-          const bRect = brandPill ? brandPill.getBoundingClientRect() : { right: 0 };
-          let leftPos = zRect.left - bw - 8;
-          let topPos = zRect.top + (zRect.height - bh) * 0.5;
-          // Jika layar desktop sempit sehingga bertabrakan dengan kapsul judul kiri, posisikan tepat di bawah Zoom In
-          if (leftPos < bRect.right + 8) {
-            leftPos = Math.min(vw - bw - 8, Math.max(8, zRect.left));
-            topPos = zRect.bottom + 8;
+        // Mode Cinematic Hidden (H): HUD atas disembunyikan; letakkan di sebelah kiri tombol Tampilkan HUD
+        if (document.body.classList.contains('cinematic-hidden')) {
+          const restoreBtn = document.getElementById('btn-restore-hud');
+          if (restoreBtn) {
+            const rRect = restoreBtn.getBoundingClientRect();
+            const leftPos = Math.max(8, rRect.left - bw - 8);
+            const topPos = Math.max(8, rRect.top + (rRect.height - bh) * 0.5);
+            floatingRecBadge.style.left = `${leftPos}px`;
+            floatingRecBadge.style.top = `${topPos}px`;
+            return;
+          }
+        }
+
+        // Desktop: default tepat di sebelah kiri kapsul tombol aksi kanan atas (#top-hud-actions, di kiri Search)
+        const actionsBar = document.getElementById('top-hud-actions');
+        const leftHud = document.getElementById('top-hud-left');
+        if (actionsBar) {
+          const aRect = actionsBar.getBoundingClientRect();
+          let leftHudRight = 0;
+          if (leftHud) {
+            for (let i = 0; i < leftHud.children.length; i++) {
+              const cr = leftHud.children[i].getBoundingClientRect();
+              if (cr.width > 0 && cr.right > leftHudRight) leftHudRight = cr.right;
+            }
+          }
+          let leftPos = aRect.left - bw - 8;
+          let topPos = aRect.top + (aRect.height - bh) * 0.5;
+          // Jika layar desktop sempit sehingga bertabrakan dengan HUD kiri, posisikan di bawah bar aksi (hindari panel rekam jika terbuka)
+          if (leftPos < leftHudRight + 8) {
+            leftPos = Math.min(vw - bw - 8, Math.max(8, aRect.left));
+            topPos = aRect.bottom + 8;
+            const recPanel = document.getElementById('quick-rec-panel');
+            if (recPanel && !recPanel.classList.contains('hidden')) {
+              const pRect = recPanel.getBoundingClientRect();
+              if (pRect.width > 0 && leftPos + bw > pRect.left - 8) {
+                leftPos = Math.max(8, pRect.left - bw - 8);
+              }
+            }
           }
           floatingRecBadge.style.left = `${Math.max(8, leftPos)}px`;
           floatingRecBadge.style.top = `${Math.max(8, topPos)}px`;
@@ -26509,47 +26536,237 @@ transformed = vec3(
 
       // 3. Pulihkan kecepatan waktu & status LIVE / Play-Pause
       if (saved.isLiveRate && typeof setSimulationTimeScale === 'function') {
-        if (typeof syncSolarSystemToNow === 'function') syncSolarSystemToNow();
         setSimulationTimeScale(0, true);
-      } else {
-        if (typeof saved.customDaysPerSec === 'number' && Number.isFinite(saved.customDaysPerSec)) {
-          state.customDaysPerSec = saved.customDaysPerSec;
-        } else if (typeof saved.timeScale === 'number' && Number.isFinite(saved.timeScale)) {
+        if (liveSyncTransition.active) {
+          for (let i = 0; i < liveSyncTransition.planetItems.length; i++) {
+            const item = liveSyncTransition.planetItems[i];
+            item.entity.phase = item.startPhase + item.deltaPhase;
+          }
+          if (liveSyncTransition.moonItem) {
+            const mi = liveSyncTransition.moonItem;
+            mi.entity.phase = mi.startPhase + mi.deltaPhase;
+          }
+          if (earthEntity) {
+            earthEntity.mesh.rotation.y = liveSyncTransition.earthStartRotY + liveSyncTransition.earthDeltaRotY;
+            if (earthEntity.cloudMesh) {
+              earthEntity.cloudMesh.rotation.y = earthEntity.mesh.rotation.y + liveSyncTransition.earthCloudDelta;
+              globalEarthCloudDeltaUniform.value = liveSyncTransition.earthCloudDelta;
+            }
+          }
+          state.galacticOrbitAngle = GALAXY_LIVE_ORBIT_ANGLE;
+          state.galaxyTime = 0;
+          state.elapsedCosmicMyr = 0;
+          state.elapsedEarthYears = 0;
+          liveSyncTransition.active = false;
+          liveSyncTransition.progress = 1;
+        }
+      } else if (typeof saved.customDaysPerSec === 'number' && Number.isFinite(saved.customDaysPerSec)) {
+        if (typeof setSimulationDaysPerSec === 'function') setSimulationDaysPerSec(saved.customDaysPerSec);
+        else state.customDaysPerSec = saved.customDaysPerSec;
+      } else if (typeof saved.timeScale === 'number' && Number.isFinite(saved.timeScale)) {
+        if (typeof setSimulationTimeScale === 'function') {
+          setSimulationTimeScale(saved.timeScale, false);
+        } else {
           state.timeScale = THREE.MathUtils.clamp(saved.timeScale, -40, 40);
           if (speedSlider) {
             speedSlider.value = String(state.timeScale);
             syncSliderFill(speedSlider);
           }
+          if (speedValue) speedValue.textContent = `${state.timeScale.toFixed(1)}x`;
+          if (typeof syncNasaTimeControlsUI === 'function') syncNasaTimeControlsUI();
         }
-        if (typeof syncNasaTimeControlsUI === 'function') syncNasaTimeControlsUI();
+      } else if (typeof syncNasaTimeControlsUI === 'function') {
+        syncNasaTimeControlsUI();
       }
       if (saved.isPlaying === false && state.isPlaying && typeof togglePlayPause === 'function') {
         togglePlayPause();
       }
 
-      // 4. Pulihkan sesi terakhir (kategori, mode, objek fokus / rasi / Size Lineup)
+      function finalizeModeTransitionForRestore(targetMode) {
+        modeTransition.active = false;
+        modeTransition._justFinished = false;
+        cameraTransition.active = false;
+        cameraTransition._modeSyncId = 0;
+        if (!isFirefox) document.body.classList.remove('mode-transitioning');
+        const tScale = getModeTargetSolarTransform(targetMode, _targetSolarPos, _targetSolarQuat);
+        solarSystemGroup.position.copy(_targetSolarPos);
+        solarSystemGroup.quaternion.copy(_targetSolarQuat);
+        solarSystemGroup.scale.setScalar(tScale);
+        solarSystemGroup.updateMatrixWorld(true);
+        if (galacticSunMarker) galacticSunMarker.position.copy(solarSystemGroup.position);
+        if (constellationsGroup) {
+          constellationsGroup.quaternion.copy(
+            (targetMode === 'helical' || targetMode === 'galaxy') ? _constHelicalQuat : _constHelioQuat
+          );
+          constellationsGroup.updateMatrixWorld(true);
+        }
+        setGalaxyVisualAlpha(targetMode === 'galaxy' ? 1.0 : 0.0);
+        setFlowVisualAlpha(targetMode === 'helical' ? 1.0 : 0.0);
+        if (targetMode === 'helical' || targetMode === 'galaxy') {
+          prevBobY = getGalacticBobbingY(state.simTime);
+          if (state.showHelicalTrails && typeof preseedHelicalTrails === 'function') preseedHelicalTrails();
+          setTrailsVisualAlpha(1.0);
+        } else {
+          setTrailsVisualAlpha(0.0);
+        }
+        controls.target.copy(targetMode === 'galaxy' ? _targetSolarPos.set(0, 0, 0) : solarSystemGroup.position);
+        camera.position.copy(controls.target).add(cameraTransition.desiredOffset);
+      }
+
+      // Hitung seluruh koordinat orbit Tata Surya & Galaksi sebelum memfokuskan kamera
+      // agar getWorldPos() tidak membaca titik default (0,0,0) di dalam Matahari saat refresh
+      function syncScenePositionsForRestore() {
+        for (let i = 0; i < planetEntities.length; i++) {
+          const p = planetEntities[i];
+          const d = p.data;
+          const M = p.phase + state.planetSimTime * d.orbitSpeed;
+          computeOrbitalPosition(d.orbitRadius, d.eccentricity, d.inclination, d.omega, M, p.pivot.position, d.ascNode || 0);
+          p.pivot.updateMatrixWorld();
+        }
+        for (let i = 0; i < moonEntities.length; i++) {
+          const m = moonEntities[i];
+          const d = m.data;
+          const M = m.phase + state.simTime * d.orbitSpeed;
+          computeOrbitalPosition(d.orbitRadius, d.eccentricity || 0, d.inclination || 0, m.omega, M, m.pivot.position);
+          if (m.tidallyLocked) {
+            m.mesh.rotation.y = Math.atan2(-m.pivot.position.x, -m.pivot.position.z);
+          }
+        }
+        if (plutoEntity && plutoEntity.binaryOffsetGroup && charonEntity) {
+          plutoEntity.binaryOffsetGroup.position.copy(charonEntity.pivot.position).multiplyScalar(-PLUTO_CHARON_MASS_RATIO);
+          plutoEntity.mesh.rotation.y = Math.atan2(
+            -plutoEntity.binaryOffsetGroup.position.x,
+            -plutoEntity.binaryOffsetGroup.position.z
+          );
+        }
+        solarSystemGroup.updateMatrixWorld(true);
+        if (sunMesh) sunMesh.getWorldPosition(globalSunPosUniform.value);
+
+        const sunWorldPos = globalSunPosUniform.value;
+        for (let i = 0; i < spacecraftEntities.length; i++) {
+          const sc = spacecraftEntities[i];
+          const d = sc.data;
+          if (d.isLagrangeL2 && earthEntity) {
+            const ep = earthEntity.pivot.position;
+            const radial = tempVec.copy(ep).normalize();
+            const tang = projVec.set(-radial.z, 0, radial.x).normalize();
+            const haloAng = state.simTime * 1.4;
+            sc.pivot.position.copy(ep).multiplyScalar(1.13).addScaledVector(tang, Math.cos(haloAng) * 0.42);
+            sc.pivot.position.y += Math.sin(haloAng) * 0.34;
+          } else if (d.isEscapeTrajectory && sc.escapeDir && sc.escapeSideVec) {
+            const drift = Math.max(-35, Math.min(85, state.elapsedEarthYears * (d.escapeDriftSpeed || 1.2) * 0.45));
+            const baseDist = d.escapeBaseDist || 340;
+            evalEscapeTrajectoryPoint(sc.escapeDir, sc.escapeSideVec, baseDist, baseDist + drift, sc.pivot.position);
+          } else {
+            const M = sc.phase + state.planetSimTime * d.orbitSpeed;
+            computeOrbitalPosition(d.orbitRadius, d.eccentricity, d.inclination, d.omega, M, sc.pivot.position, d.ascNode || 0);
+          }
+          sc.pivot.updateMatrixWorld();
+          if (d.spacecraftType === 'mio') {
+            (sc.orientGroup || sc.model).rotation.set(0, 0, 0);
+          } else if ((d.spacecraftType === 'bepicolombo' || d.spacecraftType === 'mro' || d.spacecraftType === 'iss') && sc.hostEntity) {
+            const orientTarget = sc.orientGroup || sc.model;
+            if (d.spacecraftType === 'bepicolombo' && sc.orbitNormalLocal) {
+              projVec.copy(sc.orbitNormalLocal).transformDirection(sc.hostEntity.tiltGroup.matrixWorld);
+              orientTarget.up.copy(projVec);
+            } else {
+              orientTarget.up.set(0, 1, 0);
+            }
+            sc.hostEntity.tiltGroup.getWorldPosition(tempVec);
+            orientTarget.lookAt(tempVec);
+          } else {
+            (sc.orientGroup || sc.model).lookAt(sunWorldPos);
+          }
+        }
+
+        for (let i = 0; i < globularEntities.length; i++) {
+          const gc = globularEntities[i];
+          const M = gc.phase + state.galaxyTime * gc.speed;
+          computeOrbitalPosition(gc.a, gc.e, gc.inc, gc.omega, M, gc.group.position, gc.asc, true);
+        }
+        if (lmcEntity) {
+          const Mlmc = lmcEntity.phase + state.galaxyTime * lmcEntity.orbitSpeed;
+          computeOrbitalPosition(lmcEntity.a, lmcEntity.e, lmcEntity.inc, lmcEntity.omega, Mlmc, lmcEntity.group.position, lmcEntity.asc, true);
+        }
+        if (smcEntity && lmcEntity) {
+          const Msmc = smcEntity.phase + state.galaxyTime * smcEntity.relSpeed;
+          computeOrbitalPosition(smcEntity.relA, smcEntity.relE, smcEntity.relInc, smcEntity.relOmega, Msmc, smcEntity.group.position, smcEntity.relAsc, true);
+          smcEntity.group.position.add(lmcEntity.group.position);
+        }
+        for (let i = 0; i < satelliteGalaxyEntities.length; i++) {
+          const sat = satelliteGalaxyEntities[i];
+          const Msat = sat.phase + state.galaxyTime * sat.orbitSpeed;
+          computeOrbitalPosition(sat.a, sat.e, sat.inc, sat.omega, Msat, sat.group.position, sat.asc, true);
+        }
+        if (milkyWayGroup) milkyWayGroup.updateMatrixWorld(true);
+      }
+
+      // 4. Pulihkan sesi terakhir (mode, koordinat orbit, kategori, objek fokus / rasi / Size Lineup)
+      if (saved.mode === 'helical' || saved.mode === 'galaxy') {
+        setSimulationMode(saved.mode);
+        finalizeModeTransitionForRestore(saved.mode);
+      }
+      syncScenePositionsForRestore();
       if (typeof saved.activeCategory === 'string') setActiveCategory(saved.activeCategory);
+
       if (saved.lineupMode && typeof setLineupMode === 'function') {
-        setLineupMode(true);
+        setLineupMode(true, { keepPreset: true });
+        if (saved.selectedId && saved.selectedId !== 'sun' && LINEUP_DIAMETERS_KM[saved.selectedId]) {
+          focusLineupBody(saved.selectedId, false);
+        }
+        if (cameraTransition.active && cameraTransition.customTarget) {
+          controls.target.copy(cameraTransition.customTarget);
+          camera.position.copy(cameraTransition.desiredOffset);
+          cameraTransition.active = false;
+          cameraTransition.customTarget = null;
+          cameraTransition.lineupArcExtra = 0;
+        }
       } else if (saved.mode === 'galaxy') {
-        setSimulationMode('galaxy');
         if (saved.galaxyFollowSun && typeof focusSolarSystemInGalaxy === 'function') {
           focusSolarSystemInGalaxy();
+          controls.target.copy(solarSystemGroup.position);
+          camera.position.copy(solarSystemGroup.position).add(cameraTransition.desiredOffset);
+          cameraTransition.active = false;
+          prevTargetWorldPos.copy(solarSystemGroup.position);
+          hasPrevTargetPos = true;
         } else if (saved.selectedGalaxyId && galaxyRegistry.has(saved.selectedGalaxyId) && typeof selectGalaxyObject === 'function') {
           selectGalaxyObject(saved.selectedGalaxyId);
+          const gItem = galaxyRegistry.get(saved.selectedGalaxyId);
+          if (gItem) {
+            gItem.getWorldPos(currTargetWorldPos);
+            controls.target.copy(currTargetWorldPos);
+            camera.position.copy(currTargetWorldPos).add(cameraTransition.desiredOffset);
+            prevTargetWorldPos.copy(currTargetWorldPos);
+            hasPrevTargetPos = true;
+          }
+          cameraTransition.active = false;
         }
       } else {
-        if (saved.mode === 'helical') setSimulationMode('helical');
         if (typeof saved.selectedConstellationIdx === 'number' && saved.selectedConstellationIdx >= 0 && constellationDataList[saved.selectedConstellationIdx]) {
           selectConstellation(saved.selectedConstellationIdx);
+          if (cameraTransition.active && cameraTransition.customTarget) {
+            controls.target.copy(cameraTransition.customTarget);
+            camera.position.copy(cameraTransition.desiredOffset);
+            cameraTransition.active = false;
+            cameraTransition.customTarget = null;
+          }
         } else if (saved.isOverview === false && saved.selectedId && registry.has(saved.selectedId)) {
           selectBody(saved.selectedId, true);
+          const restoredItem = registry.get(saved.selectedId);
+          if (restoredItem) {
+            restoredItem.getWorldPos(prevTargetWorldPos);
+            hasPrevTargetPos = true;
+          }
           if (saved.objectSpinMode && typeof setObjectSpinMode === 'function') setObjectSpinMode(true);
         } else if (saved.selectedId && registry.has(saved.selectedId)) {
           state.selectedId = saved.selectedId;
           updateTelemetryDrawer(registry.get(saved.selectedId));
         }
       }
+
+      controls.enableDamping = false;
+      controls.update();
+      controls.enableDamping = true;
 
       sessionRestoreReady = true;
       _lastSavedSessionSig = serializeSessionState();
