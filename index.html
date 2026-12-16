@@ -15546,13 +15546,13 @@ transformed = vec3(
       // aMeta: x = ukuran dasar bintang, y = faktor nebula H-II (0..1), z = fase osilasi vertikal
       const meta = new Float32Array(TOTAL_STARS * 3);
 
-      const colCoreHot = new THREE.Color(0xfff7e6);
-      const colCoreWarm = new THREE.Color(0xffc978);
-      const colDiskWarm = new THREE.Color(0xfde68a);
-      const colOldGold = new THREE.Color(0xe6c89c);
-      const colArmBlue = new THREE.Color(0x7dd3fc);
-      const colArmWhite = new THREE.Color(0xe0f2fe);
-      const colHalo = new THREE.Color(0x94a3b8);
+      const colCoreHot = new THREE.Color(0xfff6e6);
+      const colCoreWarm = new THREE.Color(0xffcfa0);
+      const colDiskWarm = new THREE.Color(0xd9ad7c);
+      const colOldGold = new THREE.Color(0xb88f64);
+      const colArmBlue = new THREE.Color(0x8eaad6);
+      const colArmWhite = new THREE.Color(0xebeef5);
+      const colHalo = new THREE.Color(0x9aa4b4);
 
       const barAngle = THREE.MathUtils.degToRad(28);
       const cosB = Math.cos(barAngle), sinB = Math.sin(barAngle);
@@ -15572,21 +15572,25 @@ transformed = vec3(
           popType = 0.0;
           const isBar = i > sBarSplit;
           if (isBar) {
-            // Distribusi elipsoid halus (bukan kotak persegi panjang) agar siluet Galactic Bar tetap organik dari segala sudut
-            const uRad = Math.pow(Math.random(), 0.72);
+            // Orbit elips x1 dinamis di dalam Galactic Bar: bintang mengalir prograde menyusuri batang bar sambil kerangka bar berotasi sinkron pada GALAXY_PATTERN_SPEED
+            popType = -1.0;
+            const uRad = Math.pow(Math.random(), 0.95);
             const phiBar = Math.random() * Math.PI * 2;
             const cosThBar = 2 * Math.random() - 1;
             const sinThBar = Math.sqrt(Math.max(0, 1 - cosThBar * cosThBar));
-            const bx = sinThBar * Math.cos(phiBar) * 172 * uRad;
-            const bz = sinThBar * Math.sin(phiBar) * 34 * uRad;
-            const by = cosThBar * 17 * uRad;
+            const aBar = sinThBar * 168 * uRad;
+            const bBar = sinThBar * 48 * uRad;
+            const bx = Math.cos(phiBar) * aBar;
+            const bz = Math.sin(phiBar) * bBar;
+            const by = cosThBar * 20 * uRad;
             x = bx * cosB - bz * sinB;
             z = bx * sinB + bz * cosB;
             y = by;
-            r = Math.hypot(x, z);
-            theta0 = Math.atan2(z, x);
-            // Terkunci tepat dengan GALAXY_PATTERN_SPEED agar ujung palang selalu menyambung ke pangkal lengan mayor
-            omega = GALAXY_PATTERN_SPEED;
+            r = aBar;
+            theta0 = bBar;
+            // Kecepatan aliran bintang di sepanjang elips x1 dalam kerangka bar yang ikut berotasi
+            omega = (V_FLAT / (Math.max(aBar, 24) + 75.0)) * 0.85;
+            phase = phiBar;
             c.copy(colCoreWarm).lerp(colCoreHot, 0.25 + Math.random() * 0.65);
             baseSize = 0.85 + Math.random() * 0.80;
           } else {
@@ -15603,14 +15607,14 @@ transformed = vec3(
             baseSize = 0.95 + Math.random() * 0.9;
           }
         } else if (i < sDiskEnd) {
-          // 2. Piringan Bintang Utama: Rotasi Diferensial + Gelombang Kepadatan 2 Lengan Mayor & 2 Lengan Minor
+          // 2. Piringan Bintang Utama: Rotasi Diferensial + Gelombang Kepadatan (sebaran mulus dari pangkal bar hingga tepi luar)
           popType = 1.0;
-          const t = Math.pow(Math.random(), 0.78);
-          r = 152 + t * 930;
+          const t = Math.pow(Math.random(), 0.92);
+          r = 95 + t * 1085;
           theta0 = Math.random() * Math.PI * 2;
           x = Math.cos(theta0) * r;
           z = Math.sin(theta0) * r;
-          y = (Math.random() - 0.5 + (Math.random() - 0.5)) * (28 - t * 14);
+          y = (Math.random() - 0.5 + (Math.random() - 0.5)) * (22 - t * 10);
           omega = V_FLAT / (r + R_CORE);
 
           const rnd = Math.random();
@@ -15628,12 +15632,12 @@ transformed = vec3(
         } else if (i < sInterArmEnd) {
           // 3. Piringan Bintang Tua Antar-Lengan (13.000 bintang): Mengisi ruang antar lengan agar tidak kopong
           popType = 4.0;
-          const t = Math.pow(Math.random(), 0.68);
-          r = 135 + t * 910;
+          const t = Math.pow(Math.random(), 0.90);
+          r = 95 + t * 1055;
           theta0 = Math.random() * Math.PI * 2;
           x = Math.cos(theta0) * r;
           z = Math.sin(theta0) * r;
-          y = (Math.random() - 0.5 + (Math.random() - 0.5)) * (42 - t * 18);
+          y = (Math.random() - 0.5 + (Math.random() - 0.5)) * (32 - t * 13);
           omega = V_FLAT / (r + R_CORE);
           c.copy(colOldGold).lerp(colArmWhite, Math.random() * 0.38).multiplyScalar(0.68);
           baseSize = 0.62 + Math.random() * 0.68;
@@ -15641,12 +15645,12 @@ transformed = vec3(
           // 4. Orion–Cygnus Spur (3.000 bintang lokal di sekitar orbit Matahari — ikut gelombang kepadatan
           //    pada pola galaksi agar TIDAK tergulung oleh rotasi diferensial menjadi cincin putih tajam!)
           popType = 1.0;
-          const t = Math.pow(Math.random(), 0.78);
-          r = 140 + t * 920;
+          const t = Math.pow(Math.random(), 0.92);
+          r = 100 + t * 1060;
           theta0 = Math.random() * Math.PI * 2;
           x = Math.cos(theta0) * r;
           z = Math.sin(theta0) * r;
-          y = (Math.random() - 0.5 + (Math.random() - 0.5)) * (26 - t * 12);
+          y = (Math.random() - 0.5 + (Math.random() - 0.5)) * (20 - t * 9);
           omega = V_FLAT / (r + R_CORE);
           c.copy(colArmBlue).lerp(colCoreHot, 0.42);
           baseSize = 0.82 + Math.random() * 0.78;
@@ -15727,72 +15731,98 @@ transformed = vec3(
             vec3 col = color;
             float alpha = 0.85;
             float sizeMult = baseSize;
+            vec3 newPos = vec3(0.0);
 
-            if (popType > 0.5 && popType < 1.5) {
-              // GELOMBANG KEPADATAN SPIRAL SBbc (NASA/Spitzer):
-              // 2 lengan mayor (Perseus & Scutum-Centaurus) keluar dari ujung Galactic Bar (barAngle = 0.4887 rad)
-              // + 2 lengan minor (Sagittarius & Norma) lebih tipis di antara keduanya
-              float logSpiral = 0.4887 + 2.25 * log(max(r, 155.0) / 155.0);
-              float patternTheta = -uPatternSpeed * uTime;
-              float relAngle = theta - (logSpiral + patternTheta);
-
-              // Kompresi fase: lengan mayor jauh lebih dominan daripada lengan minor
-              float waveMajor = sin(2.0 * relAngle);
-              float waveMinor = sin(4.0 * relAngle);
-              theta -= (0.21 * waveMajor + 0.05 * waveMinor);
-
-              float relAfter = theta - (logSpiral + patternTheta);
-              float crestMajor = 0.5 + 0.5 * cos(2.0 * relAfter);
-              float crestMinor = 0.5 - 0.5 * cos(2.0 * relAfter);
-              float armMajor = pow(max(crestMajor, 0.0001), 1.65) * 0.92;
-              float armMinor = pow(max(crestMinor, 0.0001), 2.45) * 0.54;
-              float armDensity = clamp(armMajor + armMinor, 0.0, 1.0);
-
-              // Pita debu gelap (dust lane) tipis & lembut di tepi dalam cekung lengan spiral
-              float dustPhase = relAfter - 0.24;
-              float dustBand = pow(max(0.5 + 0.5 * cos(2.0 * dustPhase), 0.0001), 9.0) * smoothstep(160.0, 280.0, r) * (1.0 - smoothstep(620.0, 1050.0, r));
-              float edgeFade = 1.0 - smoothstep(700.0, 1090.0, r);
-
-              yPos += sin(uTime * 0.45 + phase) * 2.4;
-
-              vec3 youngBlue = vec3(0.48, 0.82, 1.0);
-              vec3 h2Pink = vec3(0.98, 0.40, 0.62);
-              vec3 dustRust = vec3(0.45, 0.22, 0.14);
-              vec3 armTint = mix(youngBlue, h2Pink, nebulaFlag * 0.88);
-
-              col = mix(col * 0.52, armTint * 1.12, armDensity * 0.80);
-              col = mix(col, dustRust, dustBand * 0.34);
-              sizeMult *= (0.72 + armDensity * 0.86) * (1.0 - dustBand * 0.12);
-              alpha = (0.30 + armDensity * 0.62) * (1.0 - dustBand * 0.26) * edgeFade;
-            } else if (popType < 0.5) {
-              // Bulge & Central Bar: redam penumpukan aditif di pusat (r < 95) agar bebas puncak HDR ekstrem & bloom berbentuk kotak
-              alpha = mix(0.24, 0.68, smoothstep(8.0, 95.0, r));
-              sizeMult *= mix(0.78, 1.0, smoothstep(10.0, 85.0, r));
-            } else if (popType < 2.5) {
-              // Orion-Cygnus Spur
-              alpha = 0.78 * (1.0 - smoothstep(720.0, 1090.0, r));
-              sizeMult *= 1.05;
-            } else if (popType < 3.5) {
-              // Halo & Bintang Tua 3D
-              alpha = 0.48 * (1.0 - smoothstep(820.0, 1220.0, r));
+            if (popType < -0.5) {
+              // Galactic Bar (orbit elips x1): bintang mengalir CW prograde di dalam kerangka palang bar 28° yang ikut berotasi
+              float phiNow = phase - omega * uTime;
+              float ux = cos(phiNow) * r;
+              float uz = sin(phiNow) * theta0;
+              float rBar = length(vec2(ux, uz));
+              float barRot = 0.4887 - uPatternSpeed * uTime;
+              float cBar = cos(barRot), sBar = sin(barRot);
+              yPos += sin(phiNow * 2.0) * 1.6;
+              newPos = vec3(ux * cBar - uz * sBar, yPos, -(ux * sBar + uz * cBar));
+              alpha = mix(0.24, 0.54, smoothstep(5.0, 48.0, rBar)) * (1.0 - smoothstep(130.0, 172.0, rBar) * 0.45);
+              sizeMult *= mix(0.76, 0.96, smoothstep(8.0, 55.0, rBar));
             } else {
-              // Piringan Bintang Tua Antar-Lengan (memudar halus ke tepi luar)
-              yPos += sin(uTime * 0.32 + phase) * 3.0;
-              alpha = 0.44 * (1.0 - smoothstep(680.0, 1060.0, r));
-            }
+              if (popType > 0.5 && popType < 1.5) {
+                // GELOMBANG KEPADATAN SPIRAL SBbc (Gaya ESA/Gaia DR3 2025):
+                // 4 lengan flocculent seimbang + cabang spurs genap
+                float rArm = max(r, 145.0);
+                float logR = log(rArm / 145.0);
+                float logSpiral = 0.4887 + 2.48 * logR;
+                float patternTheta = -uPatternSpeed * uTime;
+                float relAngle = theta - (logSpiral + patternTheta);
 
-            vec3 newPos = vec3(cos(theta) * r, yPos, -sin(theta) * r); // Z dicerminkan: galaksi CW dari Kutub Utara Galaksi
+                // Pemampatan multi-lengan simetris 180° & diredam di pangkal bar agar bebas garis caustic
+                float barSmooth = smoothstep(135.0, 245.0, r);
+                float waveMajor = sin(2.0 * relAngle);
+                float waveMinor = sin(4.0 * relAngle);
+                theta -= (0.13 * waveMajor + 0.04 * waveMinor) * barSmooth;
+
+                float relAfter = theta - (logSpiral + patternTheta);
+                float crestMajor = 0.5 + 0.5 * cos(2.0 * relAfter);
+                float crestMinor = 0.5 - 0.5 * cos(2.0 * relAfter);
+                float armMajor = pow(max(crestMajor, 0.0001), 1.45) * 0.84;
+                float armMinor = pow(max(crestMinor, 0.0001), 1.85) * 0.68;
+                float armSpur = pow(max(0.5 + 0.5 * cos(6.0 * relAfter + logR * 2.5), 0.0001), 2.8) * 0.20 * smoothstep(185.0, 320.0, r);
+                float innerFade = smoothstep(95.0, 225.0, r);
+                float armDensity = clamp(armMajor + armMinor + armSpur, 0.0, 1.0);
+
+                // Pita debu gelap (dust lane) di tepi dalam lengan spiral + peluruhan eksponensial lembut di tepi luar
+                float dustPhase = relAfter - 0.26;
+                float dustBand = pow(max(0.5 + 0.5 * cos(2.0 * dustPhase), 0.0001), 5.5) * smoothstep(145.0, 265.0, r) * (1.0 - smoothstep(640.0, 1140.0, r));
+                float edgeFade = exp(-max(0.0, r - 520.0) / 230.0) * (1.0 - smoothstep(820.0, 1180.0, r));
+
+                yPos += sin(uTime * 0.45 + phase) * 2.0;
+
+                vec3 warmBronze = vec3(0.86, 0.67, 0.48);
+                vec3 coolGaiaSlate = vec3(0.66, 0.71, 0.80);
+                vec3 h2Ruby = vec3(0.90, 0.34, 0.44);
+                vec3 dustRust = vec3(0.32, 0.16, 0.10);
+                vec3 diskTint = mix(warmBronze, coolGaiaSlate, smoothstep(360.0, 920.0, r));
+                vec3 armTint = mix(diskTint, h2Ruby, nebulaFlag * 0.72);
+
+                col = mix(col * 0.62, armTint * 1.04, armDensity * 0.76);
+                col = mix(col, dustRust, dustBand * 0.38);
+                sizeMult *= (0.74 + armDensity * 0.72) * (1.0 - dustBand * 0.14) * mix(0.82, 1.0, edgeFade);
+                alpha = (0.35 + armDensity * 0.54) * (1.0 - dustBand * 0.34) * innerFade * edgeFade;
+              } else if (popType < 0.5) {
+                // Spherical Central Bulge: redam penumpukan aditif di pusat
+                alpha = mix(0.24, 0.54, smoothstep(5.0, 48.0, r)) * (1.0 - smoothstep(115.0, 150.0, r) * 0.35);
+                sizeMult *= mix(0.76, 0.96, smoothstep(8.0, 55.0, r));
+              } else if (popType < 2.5) {
+                // Orion-Cygnus Spur
+                alpha = 0.78 * exp(-max(0.0, r - 580.0) / 250.0) * (1.0 - smoothstep(840.0, 1200.0, r));
+                sizeMult *= 1.05;
+              } else if (popType < 3.5) {
+                // Halo & Bintang Tua 3D
+                alpha = 0.48 * (1.0 - smoothstep(840.0, 1240.0, r));
+              } else {
+                // Piringan Bintang Tua Antar-Lengan (melarut lembut ke tepi luar)
+                yPos += sin(uTime * 0.32 + phase) * 3.0;
+                alpha = 0.44 * exp(-max(0.0, r - 560.0) / 240.0) * (1.0 - smoothstep(840.0, 1200.0, r));
+              }
+              newPos = vec3(cos(theta) * r, yPos, -sin(theta) * r); // Z dicerminkan: galaksi CW dari Kutub Utara Galaksi
+            }
             vec4 mvPosition = modelViewMatrix * vec4(newPos, 1.0);
             gl_Position = projectionMatrix * mvPosition;
 
-            // Anti-flicker sub-piksel: tahan diameter minimum 2.0px & redam alpha proporsional saat bintang mengecil di kejauhan
+            // Anti-flicker sub-piksel + redaman penumpukan aditif di sudut datar ekuator (edge-on) saat zoom out
             float dist = max(-mvPosition.z, 1.0);
             float rawPt = (2250.0 * sizeMult * uPixelRatio) / dist;
             float minPt = 2.0 * uSsaaScale;
             float subPxFade = clamp(rawPt / minPt, 0.32, 1.0);
+            vec3 upView = normalize(vec3(modelViewMatrix[0][1], modelViewMatrix[1][1], modelViewMatrix[2][1]));
+            float edgeCos = abs(dot(upView, normalize(-mvPosition.xyz)));
+            float zoomOutAtten = smoothstep(0.95, 3.6, rawPt / max(uSsaaScale, 0.01));
+            float edgeDiskAtten = mix(mix(0.28, 0.56, zoomOutAtten), 1.0, smoothstep(0.0, 0.34, edgeCos));
+            float edgeBulgeAtten = mix(mix(0.58, 0.80, zoomOutAtten), 1.0, smoothstep(0.0, 0.28, edgeCos));
+            float edgeAtten = mix(edgeBulgeAtten, edgeDiskAtten, popType > 0.5 ? 1.0 : 0.0);
             gl_PointSize = clamp(rawPt, minPt, 20.0 * uSsaaScale);
             vColor = col;
-            vAlpha = alpha * mix(0.42, 1.0, subPxFade);
+            vAlpha = alpha * mix(0.42, 1.0, subPxFade) * edgeAtten;
           }
         `,
         fragmentShader: `
@@ -15830,14 +15860,17 @@ transformed = vec3(
         uGlobalAlpha: { value: 0 },
       };
 
-      const diskGlowGeo = new THREE.PlaneGeometry(2300, 2300, 1, 1);
+      const diskGlowGeo = new THREE.PlaneGeometry(2650, 2650, 1, 1);
       const diskGlowMat = new THREE.ShaderMaterial({
         uniforms: galaxyDiskGlowUniforms,
         vertexShader: `
           varying vec2 vLocalPos;
+          varying float vViewGrazing;
           void main() {
             vLocalPos = position.xy;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+            vViewGrazing = abs(dot(normalize(normalMatrix * normal), normalize(-mvPos.xyz)));
+            gl_Position = projectionMatrix * mvPos;
           }
         `,
         fragmentShader: `
@@ -15845,6 +15878,7 @@ transformed = vec3(
           uniform float uPatternSpeed;
           uniform float uGlobalAlpha;
           varying vec2 vLocalPos;
+          varying float vViewGrazing;
 
           // 2D Simplex Noise organik murni (bebas artefak kotak-kotak grid)
           vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
@@ -15890,50 +15924,62 @@ transformed = vec3(
             // Plane diputar -PI/2 pada sumbu X -> local (x, y) = world (x, -z); Z dicerminkan agar searah dengan shader bintang
             vec2 xz = vec2(vLocalPos.x, vLocalPos.y);
             float r = length(xz);
-            if (r > 1120.0) discard;
+            if (r > 1280.0) discard;
+            float grazingFade = smoothstep(0.015, 0.16, vViewGrazing);
+            if (grazingFade < 0.005) discard;
 
             float theta = atan(xz.y, xz.x);
-            float logSpiral = 0.4887 + 2.25 * log(max(r, 155.0) / 155.0);
+            float rSafe = max(r, 145.0);
+            float logR = log(rSafe / 145.0);
+            float logSpiral = 0.4887 + 2.48 * logR;
             float patternTheta = -uPatternSpeed * uTime;
             float rel = theta - (logSpiral + patternTheta);
 
-            // 2 lengan mayor terang & lebar (Perseus & Scutum-Centaurus) + 2 lengan minor tipis (Sagittarius & Norma)
-            float armMajor = pow(max(0.5 + 0.5 * cos(2.0 * rel), 0.0001), 1.85) * 0.88;
-            float armMinor = pow(max(0.5 - 0.5 * cos(2.0 * rel), 0.0001), 2.55) * 0.48;
-            float spiralGlow = clamp(armMajor + armMinor, 0.0, 1.0) * smoothstep(130.0, 210.0, r);
+            // 4 lengan flocculent seimbang + cabang spurs halus tanpa cincin konsetris di sekitar bar
+            float armMajor = pow(max(0.5 + 0.5 * cos(2.0 * rel), 0.0001), 1.55) * 0.82;
+            float armMinor = pow(max(0.5 - 0.5 * cos(2.0 * rel), 0.0001), 1.95) * 0.62;
+            float armSpur = pow(max(0.5 + 0.5 * cos(6.0 * rel + logR * 2.5), 0.0001), 2.8) * 0.20 * smoothstep(185.0, 320.0, r);
+            float spiralGlow = clamp(armMajor + armMinor + armSpur, 0.0, 1.0) * smoothstep(115.0, 230.0, r);
 
-            // Pita debu gelap kemerahan tipis & lembut di sisi dalam lengan spiral
-            float dustRidge = pow(max(0.5 + 0.5 * cos(2.0 * (rel - 0.24)), 0.0001), 8.5) * smoothstep(160.0, 260.0, r) * (1.0 - smoothstep(620.0, 1040.0, r));
-
-            // Tekstur awan gas/debu antarbintang organik (Simplex FBM) + Palang Inti (Long Galactic Bar)
+            // Tekstur awan gas/debu antarbintang organik (Simplex FBM 2 lapis, 100% bebas seam) + Palang Inti
             float cp = cos(-patternTheta), sp = sin(-patternTheta);
             vec2 rotXZ = vec2(xz.x * cp - xz.y * sp, xz.x * sp + xz.y * cp);
-            float cloud = fbmSimplex(rotXZ * 0.0042 + vec2(2.1, -1.4));
+            float cloud = fbmSimplex(rotXZ * 0.0044 + vec2(2.1, -1.4));
+            float fineDust = fbmSimplex(rotXZ * 0.0115 - vec2(1.4, 2.8));
+
+            // Pita debu gelap cokelat di sisi dalam lengan spiral + celah filamen halus
+            float dustRidge = (pow(max(0.5 + 0.5 * cos(2.0 * (rel - 0.26)), 0.0001), 5.2) * 0.82
+                            + pow(max(0.5 - 0.5 * cos(2.0 * (rel - 0.26)), 0.0001), 6.0) * 0.45)
+                            * smoothstep(155.0, 255.0, r) * (1.0 - smoothstep(640.0, 1140.0, r));
+            dustRidge = clamp(dustRidge * (0.65 + 0.70 * fineDust), 0.0, 1.0);
 
             // Proyeksi koordinat lokal Galactic Bar (miring 28 deg mengikuti rotasi pola)
             float cb = cos(-0.4887), sb = sin(-0.4887);
             vec2 barXY = vec2(rotXZ.x * cb - rotXZ.y * sb, rotXZ.x * sb + rotXZ.y * cb);
-            float barDist = length(vec2(barXY.x * 0.0044, barXY.y * 0.0138));
-            float barGlow = exp(-barDist * barDist * 1.45) * 0.78;
+            float barDist = length(vec2(barXY.x * 0.0046, barXY.y * 0.0098));
+            float barGlow = exp(-barDist * barDist * 1.25) * 0.72;
 
-            float radialFalloff = 1.0 - smoothstep(180.0, 1120.0, r);
-            float coreGlow = exp(-(r * r) / (155.0 * 155.0)) * 0.44 + barGlow * 0.82;
-            float diskBase = exp(-r * 0.0018) * 0.22;
+            float radialFalloff = 1.0 - smoothstep(180.0, 1240.0, r);
+            float coreGlow = exp(-(r * r) / (165.0 * 165.0)) * 0.44 + barGlow * 0.80;
+            float diskBase = exp(-r * 0.0020) * 0.28;
 
-            vec3 warmCore = vec3(1.0, 0.80, 0.50);
-            vec3 softVioletBlue = vec3(0.24, 0.42, 0.78);
-            vec3 faintCyan = vec3(0.46, 0.76, 0.98);
-            vec3 dustBrown = vec3(0.26, 0.12, 0.09);
+            vec3 warmCore = vec3(1.0, 0.88, 0.68);
+            vec3 innerWarmDisk = vec3(0.70, 0.51, 0.34);
+            vec3 softSlateGrey = vec3(0.42, 0.45, 0.56);
+            vec3 outerArmSlate = vec3(0.50, 0.56, 0.68);
+            vec3 dustBrown = vec3(0.14, 0.06, 0.04);
 
-            vec3 col = mix(softVioletBlue, faintCyan, spiralGlow * 0.72);
-            col = mix(col, dustBrown, dustRidge * 0.32);
-            col = mix(col, warmCore, clamp(coreGlow * 1.25, 0.0, 1.0));
+            float rColT = smoothstep(360.0, 920.0, r);
+            vec3 armHue = mix(innerWarmDisk, outerArmSlate, rColT);
+            vec3 col = mix(softSlateGrey * 0.82, armHue, clamp(0.32 + spiralGlow * 0.68, 0.0, 1.0));
+            col = mix(col, dustBrown, dustRidge * 0.40);
+            col = mix(col, warmCore, clamp(coreGlow * 1.15, 0.0, 1.0));
 
-            float alpha = (diskBase + spiralGlow * 0.28 * radialFalloff + coreGlow * 0.46) * (0.66 + 0.54 * cloud);
-            alpha *= (1.0 - dustRidge * 0.24);
-            alpha *= (1.0 - smoothstep(680.0, 1100.0, r));
+            float outerFeather = exp(-max(0.0, r - 560.0) / 250.0) * (1.0 - smoothstep(860.0, 1260.0, r));
+            float alpha = (diskBase + spiralGlow * 0.28 * radialFalloff + coreGlow * 0.48) * (0.58 + 0.42 * cloud + 0.24 * fineDust);
+            alpha *= (1.0 - dustRidge * 0.46) * outerFeather * grazingFade;
 
-            gl_FragColor = vec4(col, clamp(alpha * 0.62, 0.0, 0.50) * uGlobalAlpha);
+            gl_FragColor = vec4(col, clamp(alpha * 0.64, 0.0, 0.52) * uGlobalAlpha);
           }
         `,
         transparent: true,
@@ -15948,25 +15994,24 @@ transformed = vec3(
       milkyWayGroup.add(diskGlowMesh);
 
       // -----------------------------------------------------------------------
-      // B. WILAYAH NEBULA H-II & GUGUS TERBUKA DI SEPANJANG 4 LENGAN SPIRAL
-      //    (Ikut berputar pelan bersama pola gelombang kepadatan pada milkyWayDisk)
+      // B. SIMPUL KECIL WILAYAH H-II DI SEPANJANG 4 LENGAN SPIRAL
+      //    (Tanpa bola biru/krem besar agar tetap bersih saat zoom dekat)
       // -----------------------------------------------------------------------
       const nebulaTex = createSoftNebulaTexture();
-      const nebulaPalette = [0xf472b6, 0xec4899, 0x38bdf8, 0xa78bfa, 0x60a5fa];
+      const nebulaPalette = [0xd94b66, 0xc83d58];
       const armBaseAngles = [0, Math.PI, Math.PI * 0.5, Math.PI * 1.5];
 
-      for (let i = 0; i < 68; i++) {
+      for (let i = 0; i < 72; i++) {
         const armIdx = i % 4;
         const isMajor = armIdx < 2;
-        const r = 185 + Math.pow(Math.random(), 0.85) * 780;
-        const theta = barAngle + armBaseAngles[armIdx] + 2.25 * Math.log(r / 155) + (Math.random() - 0.5) * 0.22;
+        const r = 185 + Math.pow(Math.random(), 0.85) * 680;
+        const theta = barAngle + armBaseAngles[armIdx] + 2.48 * Math.log(r / 145) + (Math.random() - 0.5) * 0.28;
         const nx = Math.cos(theta) * r;
         const nz = -Math.sin(theta) * r;
-        const ny = (Math.random() - 0.5) * 16;
+        const ny = (Math.random() - 0.5) * 10;
 
-        const isPinkH2 = Math.random() < 0.48;
-        const colHex = isPinkH2 ? nebulaPalette[i % 2] : nebulaPalette[2 + (i % 3)];
-        const baseOp = isMajor ? (0.11 + Math.random() * 0.09) : (0.07 + Math.random() * 0.06);
+        const colHex = nebulaPalette[i % 2];
+        const baseOp = isMajor ? (0.045 + Math.random() * 0.03) : (0.035 + Math.random() * 0.025);
         const sprMat = new THREE.SpriteMaterial({
           map: nebulaTex,
           color: colHex,
@@ -15978,7 +16023,7 @@ transformed = vec3(
         galaxyFadeItems.push({ mat: sprMat, baseOpacity: baseOp });
         const spr = new THREE.Sprite(sprMat);
         spr.position.set(nx, ny, nz);
-        const s = (isMajor ? 65 : 48) + Math.random() * 85;
+        const s = 12 + Math.random() * 14;
         spr.scale.set(s, s * (0.75 + Math.random() * 0.35), 1);
         milkyWayDisk.add(spr);
       }
@@ -21607,6 +21652,8 @@ transformed = vec3(
       }
       if (typeof setControlSheetTab === 'function') setControlSheetTab('sim');
       if (typeof setControlSheetExpanded === 'function') setControlSheetExpanded(false);
+      try { localStorage.removeItem(SESSION_STORAGE_KEY); } catch (_) {}
+      if (typeof _lastSavedSessionSig !== 'undefined') _lastSavedSessionSig = serializeSessionState();
     }
 
     const btnResetAll = document.getElementById('btn-reset-all');
@@ -26256,6 +26303,265 @@ transformed = vec3(
     });
     setHudTheme(state.hudTheme, { save: false });
 
+    const SESSION_STORAGE_KEY = 'solar_sim_session_v1';
+    let sessionRestoreReady = false;
+    let _lastSavedSessionSig = '';
+
+    function buildSessionPayload() {
+      return {
+        v: 1,
+        mode: state.mode,
+        helicalSpeedScale: state.helicalSpeedScale,
+        helicalTrailWidth: state.helicalTrailWidth,
+        showHelicalTrails: state.showHelicalTrails,
+        galacticBobbing: state.galacticBobbing,
+        showGalacticOrbit: state.showGalacticOrbit,
+        showSatGalaxies: state.showSatGalaxies,
+        showSatGalaxyOrbits: state.showSatGalaxyOrbits,
+        showFermiBubbles: state.showFermiBubbles,
+        showEarthBorders: state.showEarthBorders,
+        objectSpinMode: state.objectSpinMode,
+        ultraSsaa: state.ultraSsaa,
+        lineupMode: state.lineupMode,
+        lineupPreset: state.lineupPreset,
+        lineupAscending: state.lineupAscending,
+        cameraView: state.cameraView,
+        isPlaying: state.isPlaying,
+        isLiveRate: state.isLiveRate,
+        timeScale: state.timeScale,
+        customDaysPerSec: state.customDaysPerSec,
+        bodyScale: state.bodyScale,
+        selectedId: state.selectedId,
+        activeCategory: state.activeCategory,
+        isOverview: state.isOverview,
+        galaxyFollowSun: state.galaxyFollowSun,
+        selectedGalaxyId: state.selectedGalaxyId,
+        selectedConstellationIdx: state.selectedConstellationIdx,
+        layers: { ...state.layers },
+        rec: {
+          fps: typeof recordFps === 'number' ? recordFps : 60,
+          orbits: typeof recordShowOrbits === 'boolean' ? recordShowOrbits : false,
+          asteroids: typeof recordShowAsteroids === 'boolean' ? recordShowAsteroids : false,
+          locked: typeof recordLockedStep === 'boolean' ? recordLockedStep : false,
+        },
+      };
+    }
+
+    function serializeSessionState() {
+      try {
+        return JSON.stringify(buildSessionPayload());
+      } catch (_) {
+        return '';
+      }
+    }
+
+    function saveSessionStateNow() {
+      if (!sessionRestoreReady) return;
+      const json = serializeSessionState();
+      if (!json || json === _lastSavedSessionSig) return;
+      _lastSavedSessionSig = json;
+      try { localStorage.setItem(SESSION_STORAGE_KEY, json); } catch (_) {}
+    }
+
+    function restoreSessionState() {
+      let saved = null;
+      try {
+        const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+        if (raw) saved = JSON.parse(raw);
+      } catch (_) { saved = null; }
+      if (!saved || typeof saved !== 'object') {
+        sessionRestoreReady = true;
+        _lastSavedSessionSig = serializeSessionState();
+        return;
+      }
+
+      // 1. Pulihkan lapisan & visibilitas grup
+      if (saved.layers && typeof saved.layers === 'object') {
+        Object.keys(state.layers).forEach((k) => {
+          if (typeof saved.layers[k] === 'boolean') state.layers[k] = saved.layers[k];
+        });
+      }
+      document.querySelectorAll('.layer-toggle').forEach((btn) => {
+        const isOn = !!state.layers[btn.dataset.layer];
+        btn.classList.toggle('active', isOn);
+        btn.style.opacity = isOn ? '1' : '0.42';
+      });
+      majorGroups.forEach((grp) => (grp.visible = state.layers.planets));
+      dwarfGroups.forEach((grp) => (grp.visible = state.layers.dwarfPlanets));
+      moonGroups.forEach((grp) => (grp.visible = state.layers.moons));
+      mainBeltInstanced.visible = state.layers.asteroids;
+      trojanInstanced.visible = state.layers.asteroids;
+      kuiperBeltInstanced.visible = state.layers.asteroids;
+      scatteredDiscInstanced.visible = state.layers.asteroids;
+      asteroidGroups.forEach((grp) => (grp.visible = state.layers.asteroids));
+      kuiperNamedGroups.forEach((grp) => (grp.visible = state.layers.asteroids));
+      cometGroups.forEach((grp) => (grp.visible = state.layers.comets));
+      spacecraftGroups.forEach((grp) => (grp.visible = state.layers.spacecraft));
+      if (constellationsGroup) constellationsGroup.visible = state.layers.constellations;
+      labelsLayer.style.display = state.layers.labels ? 'block' : 'none';
+      syncAllOrbitLinesVisibility();
+
+      // 2. Pulihkan skala, heliks, galaksi & fitur visual
+      if (typeof saved.bodyScale === 'number' && Number.isFinite(saved.bodyScale)) {
+        state.bodyScale = THREE.MathUtils.clamp(saved.bodyScale, 0.4, 3.0);
+        if (scaleSlider) {
+          scaleSlider.value = String(state.bodyScale);
+          syncSliderFill(scaleSlider);
+        }
+        if (scaleValue) scaleValue.textContent = `${state.bodyScale.toFixed(1)}x`;
+        for (let i = 0; i < scalableGroups.length; i++) scalableGroups[i].scale.setScalar(state.bodyScale);
+      }
+      if (typeof saved.helicalSpeedScale === 'number' && Number.isFinite(saved.helicalSpeedScale)) {
+        state.helicalSpeedScale = THREE.MathUtils.clamp(saved.helicalSpeedScale, 0.2, 4.0);
+        if (helicalSpeedSlider) {
+          helicalSpeedSlider.value = String(state.helicalSpeedScale);
+          syncSliderFill(helicalSpeedSlider);
+        }
+        if (helicalSpeedValue) helicalSpeedValue.textContent = `${state.helicalSpeedScale.toFixed(1)}x`;
+      }
+      if (typeof saved.helicalTrailWidth === 'number' && Number.isFinite(saved.helicalTrailWidth)) {
+        state.helicalTrailWidth = THREE.MathUtils.clamp(saved.helicalTrailWidth, 0.4, 2.5);
+        if (helicalWidthSlider) {
+          helicalWidthSlider.value = String(state.helicalTrailWidth);
+          syncSliderFill(helicalWidthSlider);
+        }
+        if (helicalWidthValue) helicalWidthValue.textContent = `${state.helicalTrailWidth.toFixed(1)}x`;
+        if (typeof updateHelicalTrailWidths === 'function') updateHelicalTrailWidths();
+      }
+      if (typeof saved.showHelicalTrails === 'boolean') {
+        state.showHelicalTrails = saved.showHelicalTrails;
+        if (btnToggleTrails) {
+          btnToggleTrails.classList.toggle('active', state.showHelicalTrails);
+          btnToggleTrails.style.opacity = state.showHelicalTrails ? '1' : '0.42';
+        }
+      }
+      if (typeof saved.galacticBobbing === 'boolean') {
+        state.galacticBobbing = saved.galacticBobbing;
+        if (btnToggleBobbing) {
+          btnToggleBobbing.classList.toggle('active', state.galacticBobbing);
+          btnToggleBobbing.style.opacity = state.galacticBobbing ? '1' : '0.42';
+        }
+        if (galacticOrbitLine) galacticOrbitLine.scale.y = state.galacticBobbing ? 1.0 : 0.0;
+      }
+      if (typeof saved.showGalacticOrbit === 'boolean') {
+        state.showGalacticOrbit = saved.showGalacticOrbit;
+        if (btnToggleGalOrbit) {
+          btnToggleGalOrbit.classList.toggle('active', state.showGalacticOrbit);
+          btnToggleGalOrbit.style.opacity = state.showGalacticOrbit ? '1' : '0.42';
+        }
+        if (galacticOrbitLine) galacticOrbitLine.visible = state.showGalacticOrbit;
+      }
+      if (typeof saved.showSatGalaxies === 'boolean') {
+        state.showSatGalaxies = saved.showSatGalaxies;
+        if (btnToggleSatGalaxies) {
+          btnToggleSatGalaxies.classList.toggle('active', state.showSatGalaxies);
+          btnToggleSatGalaxies.style.opacity = state.showSatGalaxies ? '1' : '0.42';
+        }
+        if (typeof applySatelliteGalaxiesVisibility === 'function') applySatelliteGalaxiesVisibility();
+      }
+      if (typeof saved.showSatGalaxyOrbits === 'boolean') {
+        state.showSatGalaxyOrbits = saved.showSatGalaxyOrbits;
+        if (btnToggleSatOrbits) {
+          btnToggleSatOrbits.classList.toggle('active', state.showSatGalaxyOrbits);
+          btnToggleSatOrbits.style.opacity = state.showSatGalaxyOrbits ? '1' : '0.42';
+        }
+        satelliteOrbitLines.forEach((l) => (l.visible = state.showSatGalaxyOrbits));
+      }
+      if (typeof saved.showFermiBubbles === 'boolean' && typeof setFermiBubblesVisible === 'function') {
+        setFermiBubblesVisible(saved.showFermiBubbles);
+      }
+      if (typeof saved.showEarthBorders === 'boolean') {
+        state.showEarthBorders = saved.showEarthBorders;
+        if (typeof syncEarthBordersToggleUI === 'function') syncEarthBordersToggleUI();
+      }
+      if (typeof saved.ultraSsaa === 'boolean' && typeof setUltraSsaa === 'function') {
+        setUltraSsaa(saved.ultraSsaa);
+      }
+      if (saved.rec && typeof saved.rec === 'object') {
+        if (saved.rec.fps === 30 || saved.rec.fps === 60) {
+          recordFps = saved.rec.fps;
+          document.querySelectorAll('.fps-btn').forEach((b) => {
+            b.classList.toggle('active', b.dataset.fps === String(recordFps));
+          });
+        }
+        if (typeof saved.rec.orbits === 'boolean') {
+          recordShowOrbits = saved.rec.orbits;
+          if (typeof syncRecOrbitsToggleUI === 'function') syncRecOrbitsToggleUI();
+        }
+        if (typeof saved.rec.asteroids === 'boolean') {
+          recordShowAsteroids = saved.rec.asteroids;
+          if (typeof syncRecAsteroidsToggleUI === 'function') syncRecAsteroidsToggleUI();
+        }
+        if (typeof saved.rec.locked === 'boolean') {
+          recordLockedStep = saved.rec.locked;
+          if (typeof syncRecLockedToggleUI === 'function') syncRecLockedToggleUI();
+        }
+      }
+
+      if (typeof saved.lineupPreset === 'string') state.lineupPreset = saved.lineupPreset;
+      if (typeof saved.lineupAscending === 'boolean') state.lineupAscending = saved.lineupAscending;
+      if (typeof saved.cameraView === 'string') {
+        state.cameraView = saved.cameraView;
+        document.querySelectorAll('.cam-view-btn').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.camview === state.cameraView);
+        });
+      }
+
+      // 3. Pulihkan kecepatan waktu & status LIVE / Play-Pause
+      if (saved.isLiveRate && typeof setSimulationTimeScale === 'function') {
+        if (typeof syncSolarSystemToNow === 'function') syncSolarSystemToNow();
+        setSimulationTimeScale(0, true);
+      } else {
+        if (typeof saved.customDaysPerSec === 'number' && Number.isFinite(saved.customDaysPerSec)) {
+          state.customDaysPerSec = saved.customDaysPerSec;
+        } else if (typeof saved.timeScale === 'number' && Number.isFinite(saved.timeScale)) {
+          state.timeScale = THREE.MathUtils.clamp(saved.timeScale, -40, 40);
+          if (speedSlider) {
+            speedSlider.value = String(state.timeScale);
+            syncSliderFill(speedSlider);
+          }
+        }
+        if (typeof syncNasaTimeControlsUI === 'function') syncNasaTimeControlsUI();
+      }
+      if (saved.isPlaying === false && state.isPlaying && typeof togglePlayPause === 'function') {
+        togglePlayPause();
+      }
+
+      // 4. Pulihkan sesi terakhir (kategori, mode, objek fokus / rasi / Size Lineup)
+      if (typeof saved.activeCategory === 'string') setActiveCategory(saved.activeCategory);
+      if (saved.lineupMode && typeof setLineupMode === 'function') {
+        setLineupMode(true);
+      } else if (saved.mode === 'galaxy') {
+        setSimulationMode('galaxy');
+        if (saved.galaxyFollowSun && typeof focusSolarSystemInGalaxy === 'function') {
+          focusSolarSystemInGalaxy();
+        } else if (saved.selectedGalaxyId && galaxyRegistry.has(saved.selectedGalaxyId) && typeof selectGalaxyObject === 'function') {
+          selectGalaxyObject(saved.selectedGalaxyId);
+        }
+      } else {
+        if (saved.mode === 'helical') setSimulationMode('helical');
+        if (typeof saved.selectedConstellationIdx === 'number' && saved.selectedConstellationIdx >= 0 && constellationDataList[saved.selectedConstellationIdx]) {
+          selectConstellation(saved.selectedConstellationIdx);
+        } else if (saved.isOverview === false && saved.selectedId && registry.has(saved.selectedId)) {
+          selectBody(saved.selectedId, true);
+          if (saved.objectSpinMode && typeof setObjectSpinMode === 'function') setObjectSpinMode(true);
+        } else if (saved.selectedId && registry.has(saved.selectedId)) {
+          state.selectedId = saved.selectedId;
+          updateTelemetryDrawer(registry.get(saved.selectedId));
+        }
+      }
+
+      sessionRestoreReady = true;
+      _lastSavedSessionSig = serializeSessionState();
+    }
+
+    setInterval(saveSessionStateNow, 1500);
+    window.addEventListener('pagehide', saveSessionStateNow);
+    window.addEventListener('beforeunload', saveSessionStateNow);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') saveSessionStateNow();
+    });
+
     window.addEventListener('load', async () => {
       const statusEl = document.getElementById('loading-status');
       const setStatus = (msg) => {
@@ -26290,6 +26596,7 @@ transformed = vec3(
         if (sunReg) updateTelemetryDrawer(sunReg);
         applyLanguageToDOM();
         syncAllOrbitLinesVisibility();
+        restoreSessionState();
 
         // Tutup panel Telemetri di awal (semua layar) agar tampilan 3D bersih; di ponsel tutup juga panel kiri
         telemetryDrawer.classList.add('hidden');
