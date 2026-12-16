@@ -11455,7 +11455,10 @@
       const el = document.createElement('div');
       el.className = `celestial-label${isMoon ? ' is-moon' : ''}${isTrojan ? ' is-trojan' : ''}${isDwarf ? ' is-dwarf' : ''}${isComet ? ' is-comet' : ''}${isSpacecraft ? ' is-spacecraft' : ''}`;
       el.dataset.bodyId = item.id;
-      el.innerHTML = `<span class="label-dot" style="background:${item.color}"></span><span>${tNavLabel(item)}</span>`;
+      const lblText = tNavLabel(item);
+      el.innerHTML = `<span class="label-dot" style="background:${item.color}"></span><span class="label-name">${lblText}</span>`;
+      el._estW = Math.max(46, Math.round(lblText.length * 6.4 + 28));
+      el._cachedW = 0;
       applyLabelObjectTheme(el, item.color);
       el._onTap = () => { stopAutoTour(); selectBody(item.id); if (window.innerWidth >= 640 && window.innerHeight > 500) telemetryDrawer.classList.remove('hidden'); };
       labelsLayer.appendChild(el);
@@ -22196,7 +22199,7 @@ transformed = vec3(
       const planetItems = [];
       let earthEndM = 0;
 
-      // 1. Hitung jalur sudut terdekat untuk 8 planet utama + 20 planet katai/asteroid/komet menuju posisi J2000 hari ini
+      // 1. Hitung jalur sudut terdekat untuk 8 planet utama + 24 planet katai/asteroid/komet menuju posisi J2000 hari ini
       // (+90° menyelaraskan sumbu +X dengan Solstis Juni agar kemiringan sumbu Bumi 23,44° sesuai musim nyata)
       for (let i = 0; i < planetEntities.length; i++) {
         const p = planetEntities[i];
@@ -23020,6 +23023,51 @@ transformed = vec3(
     ];
     const _labelParentPosCache = new Map();
     const _labelParentVecPool = [];
+    const _solarLabelCandidates = [];
+    const _solarPlacedBoxes = [];
+    const INNER_SOLAR_PLANET_IDS = new Set(['mercury', 'venus', 'earth', 'mars']);
+    const INNER_BELT_COMET_IDS = new Set(['ceres', 'vesta', 'pallas', 'juno', 'psyche', 'hygiea', 'bennu', 'comet_encke', 'comet_67p']);
+    const OUTER_DWARF_TNO_IDS = new Set([
+      'pluto', 'orcus', 'salacia', 'haumea', 'quaoar', 'makemake',
+      'gonggong', 'eris', 'sedna', 'mani', 'varuna', 'arrokoth',
+      'chariklo', 'comet_halley', 'comet_halebopp',
+    ]);
+    function computeSolarLabelDistFade(item, reg, distToObj, camSunDist) {
+      if (state.selectedId === item.id || reg.data.isSun) return 1.0;
+      if (item.isMajorPlanet) {
+        return INNER_SOLAR_PLANET_IDS.has(item.id)
+          ? (1.0 - THREE.MathUtils.smoothstep(camSunDist, 620, 780))
+          : 1.0;
+      }
+      if (item.isMoon) return 1.0;
+      if (item.isSpacecraft) {
+        if (item.proxHostId) return 1.0;
+        if (item.id === 'parker') {
+          if (state.layers.spacecraftOrbits || state.activeCategory === 'spacecraft') return 1.0;
+          return 1.0 - THREE.MathUtils.smoothstep(distToObj, 115, 170);
+        }
+        return 1.0;
+      }
+      if (item.isDwarf && (state.layers.tnoOrbits || state.activeCategory === 'dwarf')) return 1.0;
+      if (item.isKuiperObj && (state.layers.tnoOrbits || state.layers.asteroidOrbits || state.activeCategory === 'tno')) return 1.0;
+      if ((item.isAsteroid || item.isTrojan) && (state.layers.asteroidOrbits || state.activeCategory === 'tno')) return 1.0;
+      if (item.isComet && (state.layers.cometOrbits || state.activeCategory === 'tno')) return 1.0;
+      if (item.isTrojan) return 1.0 - THREE.MathUtils.smoothstep(distToObj, 150, 210);
+      if (INNER_BELT_COMET_IDS.has(item.id)) return 1.0 - THREE.MathUtils.smoothstep(distToObj, 175, 245);
+      if (OUTER_DWARF_TNO_IDS.has(item.id) || item.isDwarf || item.isAsteroid || item.isKuiperObj || item.isComet) {
+        return 1.0 - THREE.MathUtils.smoothstep(distToObj, 115, 175);
+      }
+      return 1.0;
+    }
+    function getSolarLabelPriority(item, reg) {
+      if (state.selectedId === item.id) return 0;
+      if (reg.data.isSun) return 1;
+      if (item.isMajorPlanet) return 2;
+      if (item.isDwarf) return 3;
+      if (item.isSpacecraft || item.isComet) return 4;
+      if (item.isTrojan || item.isAsteroid || item.isKuiperObj) return 5;
+      return 6;
+    }
     let _followBarRect = null;
     let _labelsHiddenForTransition = false;
     labelsLayer.style.transition = 'opacity 0.22s ease';
@@ -23703,7 +23751,7 @@ transformed = vec3(
       }
 
       // ===== BAGIAN: JS_12_ANIMATE_02_TRANSISI_MODE_LIVE =====
-      // 0B. Transisi mulus (quintic smootherstep) ke Mode LIVE: sinkronkan 28 objek Tata Surya, rotasi UTC Bumi, Bulan & posisi Galaksi (Orion Spur, t = 0)
+      // 0B. Transisi mulus (quintic smootherstep) ke Mode LIVE: sinkronkan 32 objek Tata Surya, rotasi UTC Bumi, Bulan & posisi Galaksi (Orion Spur, t = 0)
       let liveEarthSyncedThisFrame = false;
       if (liveSyncTransition.active) {
         liveSyncTransition.progress = Math.min(1, liveSyncTransition.progress + dt / liveSyncTransition.duration);
@@ -24114,7 +24162,7 @@ transformed = vec3(
       }
 
       // ===== BAGIAN: JS_12_ANIMATE_05_PLANET_ROTASI_LOD =====
-      // 2. Perbarui Posisi & Rotasi 8 Planet Utama + 10 Planet Katai + Asteroid + Komet
+      // 2. Perbarui Posisi & Rotasi 8 Planet Utama + 12 Planet Katai + Asteroid + Komet
       const lineupSmoothK = state.lineupMode ? (1.0 - Math.exp(-6.8 * Math.min(dt, 1 / 30))) : 0;
       const lineupExitEase = lineupExit.active ? evalModeEase(lineupExit.progress) : 1.0;
       for (let i = 0; i < planetEntities.length; i++) {
@@ -25117,6 +25165,7 @@ transformed = vec3(
         const halfH = canvasRect.height * 0.5;
         const solarLabelFade = THREE.MathUtils.smoothstep(1.0 - currentGalAlpha, 0.35, 0.95);
         const fastCamFlight = cameraTransition.active;
+        const camSunDist = camera.position.distanceTo(globalSunPosUniform.value);
         // Cache posisi planet induk 1x per frame agar 35 label satelit tidak memanggil getWorldPos/updateWorldMatrix berulang kali
         _labelParentPosCache.clear();
         let parentPoolIdx = 0;
@@ -25135,6 +25184,7 @@ transformed = vec3(
           return cached;
         };
 
+        let candCount = 0;
         for (let i = 0; i < labelElements.length; i++) {
           const item = labelElements[i];
           const reg = registry.get(item.id);
@@ -25199,12 +25249,21 @@ transformed = vec3(
             : (lineupExit.active && reg.visualScaleGroup ? reg.visualScaleGroup.scale.x : state.bodyScale);
           const yClearMult = reg.data.spacecraftType === 'jwst' ? 1.82 : 1.25;
           projVec.y += reg.data.radius ? reg.data.radius * scaleFactor * yClearMult : 1.5;
-          const occAlpha = solarLabelFade > 0.01 ? calcLabelOcclusionFactor(projVec, item.id) : 0;
-          if (occAlpha <= 0.02) {
+
+          const distToObj = camera.position.distanceTo(projVec);
+          const distFade = computeSolarLabelDistFade(item, reg, distToObj, camSunDist);
+          if (distFade <= 0.01) {
             if (item._vis !== false) { item.el.style.display = 'none'; item._vis = false; }
             continue;
           }
-          const labelZ = fastCamFlight ? item._z : calcLabelZIndex(projVec);
+
+          const occAlpha = solarLabelFade > 0.01 ? calcLabelOcclusionFactor(projVec, item.id) : 0;
+          const effSolarFade = solarLabelFade * occAlpha * distFade;
+          if (effSolarFade <= 0.01) {
+            if (item._vis !== false) { item.el.style.display = 'none'; item._vis = false; }
+            continue;
+          }
+          const labelZ = (fastCamFlight && item._z !== undefined) ? item._z : calcLabelZIndex(projVec);
           projVec.project(camera);
 
           if (projVec.z > 1.0) {
@@ -25214,7 +25273,6 @@ transformed = vec3(
 
           const screenX = canvasRect.left + projVec.x * halfW + halfW;
           const screenY = canvasRect.top - projVec.y * halfH + halfH;
-          const effSolarFade = solarLabelFade * occAlpha;
           const hitFollowBar = !!_followBarRect &&
             screenX + 44 >= _followBarRect.left &&
             screenX - 44 <= _followBarRect.right &&
@@ -25223,25 +25281,87 @@ transformed = vec3(
 
           if (
             hitFollowBar ||
-            effSolarFade <= 0.01 ||
             screenX < canvasRect.left - 20 ||
             screenX > canvasRect.left + canvasRect.width + 20 ||
             screenY < canvasRect.top - 20 ||
             screenY > canvasRect.top + canvasRect.height + 20
           ) {
             if (item._vis !== false) { item.el.style.display = 'none'; item._vis = false; }
-          } else {
-            if (item._vis !== true) { item.el.style.display = 'flex'; item._vis = true; }
-            const opStr = effSolarFade.toFixed(2);
-            if (item._op !== opStr) { item.el.style.opacity = opStr; item._op = opStr; }
-            if (!fastCamFlight && item._z !== labelZ) { item.el.style.zIndex = String(labelZ); item._z = labelZ; }
-            const rx = Math.round(screenX * 2) * 0.5;
-            const ry = Math.round(screenY * 2) * 0.5;
-            if (item._x !== rx || item._y !== ry) {
-              item.el.style.transform = `translate3d(${rx}px, ${ry}px, 0) translate(-50%, -135%)`;
-              item._x = rx;
-              item._y = ry;
+            continue;
+          }
+
+          // Cache pasif offsetWidth hanya ketika elemen sudah tampil dari frame sebelumnya (bebas layout reflow)
+          if (item._vis === true && !item.el._cachedW) {
+            const ow = item.el.offsetWidth;
+            if (ow > 0) item.el._cachedW = ow;
+          }
+          let slot = _solarLabelCandidates[candCount];
+          if (!slot) {
+            slot = { item: null, sx: 0, sy: 0, hw: 36, op: 0, z: 0, prio: 6, dist: 0 };
+            _solarLabelCandidates.push(slot);
+          }
+          slot.item = item;
+          slot.sx = screenX;
+          slot.sy = screenY;
+          slot.hw = (item.el._cachedW || item.el._estW || 72) * 0.5;
+          slot.op = effSolarFade;
+          slot.z = labelZ;
+          slot.prio = getSolarLabelPriority(item, reg);
+          slot.dist = distToObj;
+          candCount++;
+        }
+
+        // Insertion sort in-place berdasarkan prioritas lalu jarak kamera (zero-allocation)
+        for (let ci = 1; ci < candCount; ci++) {
+          const cur = _solarLabelCandidates[ci];
+          let cj = ci - 1;
+          while (cj >= 0) {
+            const prev = _solarLabelCandidates[cj];
+            if (prev.prio < cur.prio || (prev.prio === cur.prio && prev.dist <= cur.dist)) break;
+            _solarLabelCandidates[cj + 1] = prev;
+            cj--;
+          }
+          _solarLabelCandidates[cj + 1] = cur;
+        }
+
+        // Anti-tumpuk 2D: saring kandidat yang kotak layarnya bertabrakan dengan label prioritas lebih tinggi
+        let placedCount = 0;
+        for (let ci = 0; ci < candCount; ci++) {
+          const c = _solarLabelCandidates[ci];
+          const item = c.item;
+          let overlapped = false;
+          for (let pi = 0; pi < placedCount; pi++) {
+            const b = _solarPlacedBoxes[pi];
+            if (Math.abs(c.sy - b.y) < 22 && Math.abs(c.sx - b.x) < (c.hw + b.hw + 6)) {
+              overlapped = true;
+              break;
             }
+          }
+          if (overlapped) {
+            if (item._vis !== false) { item.el.style.display = 'none'; item._vis = false; }
+            continue;
+          }
+
+          let box = _solarPlacedBoxes[placedCount];
+          if (!box) {
+            box = { x: 0, y: 0, hw: 36 };
+            _solarPlacedBoxes.push(box);
+          }
+          box.x = c.sx;
+          box.y = c.sy;
+          box.hw = c.hw;
+          placedCount++;
+
+          if (item._vis !== true) { item.el.style.display = 'flex'; item._vis = true; }
+          const opStr = c.op.toFixed(2);
+          if (item._op !== opStr) { item.el.style.opacity = opStr; item._op = opStr; }
+          if (!fastCamFlight && item._z !== c.z) { item.el.style.zIndex = String(c.z); item._z = c.z; }
+          const rx = Math.round(c.sx * 2) * 0.5;
+          const ry = Math.round(c.sy * 2) * 0.5;
+          if (item._x !== rx || item._y !== ry) {
+            item.el.style.transform = `translate3d(${rx}px, ${ry}px, 0) translate(-50%, -135%)`;
+            item._x = rx;
+            item._y = ry;
           }
         }
       }
@@ -26184,8 +26304,13 @@ transformed = vec3(
       // 3D Projected Labels (Solar System, Constellations, Galaxy, Apsis)
       labelElements.forEach((lbl) => {
         const reg = registry.get(lbl.id);
-        const sp = lbl.el.querySelector('span:last-child');
-        if (reg && sp) sp.textContent = tNavLabel(reg.data);
+        const sp = lbl.el.querySelector('.label-name') || lbl.el.querySelector('span:not(.label-dot):not(.lineup-ratio-tag)');
+        if (reg && sp) {
+          const txt = tNavLabel(reg.data);
+          sp.textContent = txt;
+          lbl.el._estW = Math.max(46, Math.round(txt.length * 6.4 + 28));
+          lbl.el._cachedW = 0;
+        }
       });
       constellationLabels.forEach((c) => {
         const entry = constellationDataList[c.idx];
@@ -26638,6 +26763,17 @@ transformed = vec3(
             -plutoEntity.binaryOffsetGroup.position.x,
             -plutoEntity.binaryOffsetGroup.position.z
           );
+        }
+        if (jupiterEntity) {
+          const jupPos = jupiterEntity.pivot.position;
+          const jupAngle = Math.atan2(-jupPos.z, jupPos.x);
+          const jupR = Math.hypot(jupPos.x, jupPos.z);
+          const l4Reg = registry.get('trojan_l4');
+          const l5Reg = registry.get('trojan_l5');
+          const l4Angle = jupAngle + Math.PI / 3;
+          const l5Angle = jupAngle - Math.PI / 3;
+          if (l4Reg) l4Reg.mesh.position.set(Math.cos(l4Angle) * jupR, jupPos.y, -Math.sin(l4Angle) * jupR);
+          if (l5Reg) l5Reg.mesh.position.set(Math.cos(l5Angle) * jupR, jupPos.y, -Math.sin(l5Angle) * jupR);
         }
         solarSystemGroup.updateMatrixWorld(true);
         if (sunMesh) sunMesh.getWorldPosition(globalSunPosUniform.value);
