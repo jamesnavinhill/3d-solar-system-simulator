@@ -4112,7 +4112,7 @@
     }
 
     // ===== BAGIAN: JS_01_FUNGSI_CREATE_PLANET_TEXTURE =====
-    function createPlanetTexture(type, seed = 42, width = 512, height = 256, customEarthMask = null) {
+    function createPlanetTextureCore(type, seed = 42, width = 512, height = 256, customEarthMask = null) {
       const canvas = document.createElement('canvas');
       canvas.width = width;
       canvas.height = height;
@@ -4184,7 +4184,8 @@
       }
       const rowCraters = [];
 
-      for (let y = 0; y < height; y++) {
+      function renderRows(yStart, yEnd) {
+        for (let y = yStart; y < yEnd; y++) {
         const v = y / (height - 1);
         const lat = Math.abs(v - 0.5) * 2;
         const phi = v * Math.PI;
@@ -5482,14 +5483,50 @@
           data[idx + 3] = Math.max(0, Math.min(255, a));
         }
       }
+      }
 
-      ctx.putImageData(imgData, 0, 0);
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.ClampToEdgeWrapping;
-      tex.anisotropy = typeof getTexAnisotropy === 'function' ? getTexAnisotropy() : 4;
-      return tex;
+      return {
+        renderRows,
+        finalize() {
+          ctx.putImageData(imgData, 0, 0);
+          const tex = new THREE.CanvasTexture(canvas);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.wrapS = THREE.RepeatWrapping;
+          tex.wrapT = THREE.ClampToEdgeWrapping;
+          tex.anisotropy = typeof getTexAnisotropy === 'function' ? getTexAnisotropy() : 4;
+          return tex;
+        },
+      };
+    }
+
+    function createPlanetTexture(type, seed = 42, width = 512, height = 256, customEarthMask = null) {
+      const session = createPlanetTextureCore(type, seed, width, height, customEarthMask);
+      session.renderRows(0, height);
+      return session.finalize();
+    }
+
+    async function createPlanetTextureAsync(type, seed = 42, width = 512, height = 256, customEarthMask = null, sliceMs = 6.5) {
+      const session = createPlanetTextureCore(type, seed, width, height, customEarthMask);
+      const chunkRows = Math.max(8, Math.min(32, Math.floor(16384 / Math.max(1, width))));
+      let y = 0;
+      while (y < height) {
+        while (
+          (typeof isRecording !== 'undefined' && isRecording) ||
+          (typeof cameraTransition !== 'undefined' && cameraTransition.active) ||
+          (typeof modeTransition !== 'undefined' && modeTransition.active) ||
+          (typeof lineupExit !== 'undefined' && lineupExit.active)
+        ) {
+          await new Promise((r) => setTimeout(r, 160));
+        }
+        const sliceStart = performance.now();
+        do {
+          const nextY = Math.min(height, y + chunkRows);
+          session.renderRows(y, nextY);
+          y = nextY;
+        } while (y < height && performance.now() - sliceStart < sliceMs);
+        if (y < height) await yieldToBrowser();
+      }
+      return session.finalize();
     }
 
     // Generator peta lampu kota sisi malam Bumi (prosedural berbasis topografi benua)
@@ -10067,7 +10104,10 @@
       return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
     }
 
+    let _hudAuraCleared = false;
     function setHudAuraColor() {
+      if (_hudAuraCleared) return;
+      _hudAuraCleared = true;
       // Varian A: Pure Colorless Crystal Glass (biarkan token CSS netral :root / light-mode bekerja penuh tanpa override warna objek)
       const rootStyle = document.documentElement.style;
       rootStyle.removeProperty('--aura-rgb');
@@ -12960,12 +13000,15 @@
         tex.image.toBlob((b) => { if (b) texDbOp('readwrite', (st) => { st.put(b, key); return null; }); }, 'image/png');
       } catch (e) { /* abaikan */ }
     }
-    async function getPlanetTexture(type, seed, width, height) {
+    async function getPlanetTexture(type, seed, width, height, opts = null) {
       const cached = await getCachedPlanetTextureOnly(type, seed, width, height);
       if (cached) return cached;
+      const useAsyncSlice = !!(opts && opts.asyncSlice);
       const tex = type === 'earth_night'
         ? createEarthNightTexture(width, height)
-        : createPlanetTexture(type, seed, width, height);
+        : (useAsyncSlice
+          ? await createPlanetTextureAsync(type, seed, width, height, null, 6.5)
+          : createPlanetTexture(type, seed, width, height));
       cachePlanetTextureToDb(tex, type, seed, width, height);
       return tex;
     }
@@ -12980,10 +13023,11 @@
       if (_hiResUpgradeRunning || pendingHiResTextureJobs.length === 0) return;
       if (
         (typeof isRecording !== 'undefined' && isRecording) ||
+        (typeof cameraTransition !== 'undefined' && cameraTransition.active) ||
         (typeof modeTransition !== 'undefined' && modeTransition.active) ||
         (typeof lineupExit !== 'undefined' && lineupExit.active)
       ) {
-        _hiResUpgradeTimer = setTimeout(() => scheduleNextHiResTextureUpgrade(false), 450);
+        _hiResUpgradeTimer = setTimeout(() => scheduleNextHiResTextureUpgrade(false), 350);
         return;
       }
       const job = pendingHiResTextureJobs.shift();
@@ -12995,7 +13039,7 @@
       _hiResUpgradeRunning = true;
       (async () => {
         try {
-          const hiTex = await getPlanetTexture(job.type, job.seed, job.width, job.height);
+          const hiTex = await getPlanetTexture(job.type, job.seed, job.width, job.height, { asyncSlice: true });
           if (job.kind === 'planet' && job.mat) {
             if (job.isEarth && earthVectorAtlasApplied) {
               hiTex.dispose();
@@ -19987,7 +20031,7 @@ transformed = vec3(
         const texW = isMobileDevice ? 512 : 1024;
         const texH = texW / 2;
         const vecMaskTex = rasterizeVectorLandMask(texW, texH);
-        const newAlbedo = createPlanetTexture('earth', earthEntity.data.seed || 303, texW, texH, vecMaskTex);
+        const newAlbedo = await createPlanetTextureAsync('earth', earthEntity.data.seed || 303, texW, texH, vecMaskTex, 6.5);
 
         await yieldToBrowser();
         const newNight = createEarthNightTexture(texW, texH, vecMaskTex);
