@@ -4136,7 +4136,7 @@
             ? (0.011 + 0.052 * Math.pow((s % 10000) / 10000, 2.35))
             : (0.018 + 0.075 * Math.pow((s % 10000) / 10000, 1.85));
           const [cx, cy, cz] = uvToSphere(cu, cv);
-          craters.push({ cx, cy, cz, cr });
+          craters.push({ cx, cy, cz, cr, idx: i });
         }
       }
 
@@ -4172,13 +4172,35 @@
         }
       }
 
+      // Precompute cos/sin(theta) sekali per kolom & saring kawah per baris lintang y (0 alokasi per piksel, output identik)
+      const cosThetaArr = new Float64Array(width);
+      const sinThetaArr = new Float64Array(width);
+      const invWidth = 1 / width;
+      const twoPi = Math.PI * 2;
+      for (let x = 0; x < width; x++) {
+        const theta = x * invWidth * twoPi;
+        cosThetaArr[x] = Math.cos(theta);
+        sinThetaArr[x] = Math.sin(theta);
+      }
+      const rowCraters = [];
+
       for (let y = 0; y < height; y++) {
         const v = y / (height - 1);
         const lat = Math.abs(v - 0.5) * 2;
+        const phi = v * Math.PI;
+        const sinPhi = Math.sin(phi);
+        const sy = Math.cos(phi);
+        rowCraters.length = 0;
+        for (let ci = 0; ci < craters.length; ci++) {
+          const c = craters[ci];
+          if (Math.abs(sy - c.cy) < c.cr * 1.56) rowCraters.push(c);
+        }
+        const rowBaseIdx = y * width;
         for (let x = 0; x < width; x++) {
-          const u = x / width;
-          const [sx, sy, sz] = uvToSphere(u, v);
-          const idx = (y * width + x) * 4;
+          const u = x * invWidth;
+          const sx = sinPhi * cosThetaArr[x];
+          const sz = sinPhi * sinThetaArr[x];
+          const idx = (rowBaseIdx + x) * 4;
           let r = 128, g = 128, b = 128, a = 255;
 
           if (type === 'moon') {
@@ -4220,11 +4242,13 @@
 
             // Kawah berlapis (lebih rapat dan kontras di dataran tinggi, lebih lembut di maria)
             const craterWeight = 1.0 - mariaAmt * 0.45;
-            for (let i = 0; i < craters.length; i++) {
-              const c = craters[i];
-              const dist = Math.hypot(sx - c.cx, sy - c.cy, sz - c.cz);
-              if (dist < c.cr * 1.55) {
-                const norm = dist / c.cr;
+            for (let i = 0; i < rowCraters.length; i++) {
+              const c = rowCraters[i];
+              const dx = sx - c.cx, dy = sy - c.cy, dz = sz - c.cz;
+              const d2 = dx * dx + dy * dy + dz * dz;
+              const maxR = c.cr * 1.55;
+              if (d2 < maxR * maxR) {
+                const norm = Math.sqrt(d2) / c.cr;
                 if (norm < 0.82) shade -= 0.17 * craterWeight * (1 - norm * norm);
                 else if (norm < 1.18) shade += 0.16 * craterWeight * Math.sin(((norm - 0.82) / 0.36) * Math.PI);
                 else shade += 0.05 * craterWeight * (1 - (norm - 1.18) / 0.37);
@@ -4311,11 +4335,14 @@
 
             // Kawah berlapis organik bertepi tidak kaku dengan variasi umur (muda tajam vs tua landai)
             const craterWeight = 1.0 - Math.max(borealis * 0.45, calFloor * 0.65);
-            for (let i = 0; i < craters.length; i++) {
-              const c = craters[i];
-              const rawDist = Math.hypot(sx - c.cx, sy - c.cy, sz - c.cz);
-              if (rawDist < c.cr * 1.55) {
-                const ageFactor = 0.52 + 0.48 * (((i * 37) % 10) / 10);
+            for (let i = 0; i < rowCraters.length; i++) {
+              const c = rowCraters[i];
+              const dx = sx - c.cx, dy = sy - c.cy, dz = sz - c.cz;
+              const d2 = dx * dx + dy * dy + dz * dz;
+              const maxR = c.cr * 1.55;
+              if (d2 < maxR * maxR) {
+                const rawDist = Math.sqrt(d2);
+                const ageFactor = 0.52 + 0.48 * (((c.idx * 37) % 10) / 10);
                 const dist = rawDist + fine * (c.cr * 0.18);
                 const norm = dist / c.cr;
                 if (norm < 0.78) {
@@ -4436,11 +4463,14 @@
 
             // Kawah padat berlapis bertepi organik (meredam di lantai Kerwan & pusat Occator agar tak menimpa faculae)
             const craterWeight = (1.0 - kerwanFloor * 0.55) * (occRaw < 6.4 ? 0.15 : 1.0);
-            for (let i = 0; i < craters.length; i++) {
-              const c = craters[i];
-              const rawDist = Math.hypot(sx - c.cx, sy - c.cy, sz - c.cz);
-              if (rawDist < c.cr * 1.5) {
-                const ageFactor = 0.50 + 0.50 * (((i * 41) % 10) / 10);
+            for (let i = 0; i < rowCraters.length; i++) {
+              const c = rowCraters[i];
+              const dx = sx - c.cx, dy = sy - c.cy, dz = sz - c.cz;
+              const d2 = dx * dx + dy * dy + dz * dz;
+              const maxR = c.cr * 1.5;
+              if (d2 < maxR * maxR) {
+                const rawDist = Math.sqrt(d2);
+                const ageFactor = 0.50 + 0.50 * (((c.idx * 41) % 10) / 10);
                 const dist = rawDist + fine * (c.cr * 0.16);
                 const norm = dist / c.cr;
                 if (norm < 0.78) {
@@ -4466,11 +4496,13 @@
             const detail = noise.fbm3D(sx * 14, sy * 14, sz * 14, 3);
             let shade = 0.52 + base * 0.35 + detail * 0.12;
 
-            for (let i = 0; i < craters.length; i++) {
-              const c = craters[i];
-              const dist = Math.hypot(sx - c.cx, sy - c.cy, sz - c.cz);
-              if (dist < c.cr * 1.45) {
-                const norm = dist / c.cr;
+            for (let i = 0; i < rowCraters.length; i++) {
+              const c = rowCraters[i];
+              const dx = sx - c.cx, dy = sy - c.cy, dz = sz - c.cz;
+              const d2 = dx * dx + dy * dy + dz * dz;
+              const maxR = c.cr * 1.45;
+              if (d2 < maxR * maxR) {
+                const norm = Math.sqrt(d2) / c.cr;
                 if (norm < 0.85) shade -= 0.16 * (1 - norm * norm);
                 else if (norm < 1.15) shade += 0.14 * Math.sin(((norm - 0.85) / 0.3) * Math.PI);
               }
@@ -5140,10 +5172,12 @@
               const rings = Math.sin(valDist * 68.0) * 0.5 + 0.5;
               shade += (1 - valDist / 0.36) * (0.14 + rings * 0.12);
             }
-            for (let i = 0; i < craters.length; i++) {
-              const c = craters[i];
-              const d = Math.hypot(sx - c.cx, sy - c.cy, sz - c.cz);
-              if (d < c.cr * 0.85) shade += (1 - d / (c.cr * 0.85)) * 0.42;
+            for (let i = 0; i < rowCraters.length; i++) {
+              const c = rowCraters[i];
+              const dx = sx - c.cx, dy = sy - c.cy, dz = sz - c.cz;
+              const d2 = dx * dx + dy * dy + dz * dz;
+              const maxR = c.cr * 0.85;
+              if (d2 < maxR * maxR) shade += (1 - Math.sqrt(d2) / maxR) * 0.42;
             }
             shade = Math.max(0.14, Math.min(0.95, shade));
             r = shade * 158 + 14; g = shade * 148 + 14; b = shade * 138 + 16;
@@ -5152,11 +5186,13 @@
             const base = noise.fbm3D(sx * 5.0, sy * 5.0, sz * 5.0, 4);
             const fine = noise.fbm3D(sx * 14.0, sy * 14.0, sz * 14.0, 3);
             let shade = 0.68 + base * 0.14 + fine * 0.08;
-            for (let i = 0; i < craters.length; i++) {
-              const c = craters[i];
-              const d = Math.hypot(sx - c.cx, sy - c.cy, sz - c.cz);
-              if (d < c.cr * 1.35) {
-                const norm = d / c.cr;
+            for (let i = 0; i < rowCraters.length; i++) {
+              const c = rowCraters[i];
+              const dx = sx - c.cx, dy = sy - c.cy, dz = sz - c.cz;
+              const d2 = dx * dx + dy * dy + dz * dz;
+              const maxR = c.cr * 1.35;
+              if (d2 < maxR * maxR) {
+                const norm = Math.sqrt(d2) / c.cr;
                 if (norm < 0.82) shade -= 0.14 * (1 - norm * norm);
                 else if (norm < 1.15) shade += 0.12 * Math.sin(((norm - 0.82) / 0.33) * Math.PI);
               }
@@ -5187,10 +5223,11 @@
               if (on < 0.85) shade -= 0.16 * (1 - on * on);
               else if (on < 1.18) shade += 0.14 * Math.sin(((on - 0.85) / 0.33) * Math.PI);
             }
-            for (let i = 0; i < craters.length; i++) {
-              const c = craters[i];
-              const d = Math.hypot(sx - c.cx, sy - c.cy, sz - c.cz);
-              if (d < c.cr) shade -= 0.10 * (1 - d / c.cr);
+            for (let i = 0; i < rowCraters.length; i++) {
+              const c = rowCraters[i];
+              const dx = sx - c.cx, dy = sy - c.cy, dz = sz - c.cz;
+              const d2 = dx * dx + dy * dy + dz * dz;
+              if (d2 < c.cr * c.cr) shade -= 0.10 * (1 - Math.sqrt(d2) / c.cr);
             }
             shade = Math.max(0.32, Math.min(0.98, shade));
             r = shade * 226; g = shade * 230; b = shade * 236;
@@ -5215,11 +5252,13 @@
               }
             }
             shade += wispBoost * 0.26 * hemi;
-            for (let i = 0; i < craters.length; i++) {
-              const c = craters[i];
-              const d = Math.hypot(sx - c.cx, sy - c.cy, sz - c.cz);
-              if (d < c.cr * 1.25) {
-                const norm = d / c.cr;
+            for (let i = 0; i < rowCraters.length; i++) {
+              const c = rowCraters[i];
+              const dx = sx - c.cx, dy = sy - c.cy, dz = sz - c.cz;
+              const d2 = dx * dx + dy * dy + dz * dz;
+              const maxR = c.cr * 1.25;
+              if (d2 < maxR * maxR) {
+                const norm = Math.sqrt(d2) / c.cr;
                 if (norm < 0.85) shade -= 0.11 * (1 - norm * norm);
                 else shade += 0.10 * (1 - (norm - 0.85) / 0.40);
               }
@@ -5234,11 +5273,13 @@
             let shade = 0.56 + base * 0.16 + fine * 0.08;
 
             // Kawah tua pada dataran purba
-            for (let i = 0; i < craters.length; i++) {
-              const c = craters[i];
-              const d = Math.hypot(sx - c.cx, sy - c.cy, sz - c.cz);
-              if (d < c.cr * 1.25) {
-                const norm = d / c.cr;
+            for (let i = 0; i < rowCraters.length; i++) {
+              const c = rowCraters[i];
+              const dx = sx - c.cx, dy = sy - c.cy, dz = sz - c.cz;
+              const d2 = dx * dx + dy * dy + dz * dz;
+              const maxR = c.cr * 1.25;
+              if (d2 < maxR * maxR) {
+                const norm = Math.sqrt(d2) / c.cr;
                 if (norm < 0.82) shade -= 0.11 * (1 - norm * norm);
                 else shade += 0.08 * (1 - (norm - 0.82) / 0.43);
               }
@@ -5287,10 +5328,11 @@
                 shade -= (1 - d / (a.w * 1.25)) * 0.18 * sm(a.minDot, a.minDot + 0.25, spanDot);
               }
             }
-            for (let i = 0; i < craters.length; i++) {
-              const c = craters[i];
-              const d = Math.hypot(sx - c.cx, sy - c.cy, sz - c.cz);
-              if (d < c.cr) shade -= 0.10 * (1 - d / c.cr);
+            for (let i = 0; i < rowCraters.length; i++) {
+              const c = rowCraters[i];
+              const dx = sx - c.cx, dy = sy - c.cy, dz = sz - c.cz;
+              const d2 = dx * dx + dy * dy + dz * dz;
+              if (d2 < c.cr * c.cr) shade -= 0.10 * (1 - Math.sqrt(d2) / c.cr);
             }
             shade = Math.max(0.22, Math.min(0.94, shade));
             if (type === 'ariel') {
@@ -5302,10 +5344,11 @@
             // Umbriel: Satelit Uranus paling gelap dengan cincin kawah terang Wunda di dekat ekuator
             const base = noise.fbm3D(sx * 5.5, sy * 5.5, sz * 5.5, 4);
             let shade = 0.26 + base * 0.12;
-            for (let i = 0; i < craters.length; i++) {
-              const c = craters[i];
-              const d = Math.hypot(sx - c.cx, sy - c.cy, sz - c.cz);
-              if (d < c.cr) shade -= 0.06 * (1 - d / c.cr);
+            for (let i = 0; i < rowCraters.length; i++) {
+              const c = rowCraters[i];
+              const dx = sx - c.cx, dy = sy - c.cy, dz = sz - c.cz;
+              const d2 = dx * dx + dy * dy + dz * dz;
+              if (d2 < c.cr * c.cr) shade -= 0.06 * (1 - Math.sqrt(d2) / c.cr);
             }
             // Cincin kawah Wunda yang mencolok putih terang
             const wundaDist = Math.hypot(sx - 0.88, sy + 0.08, sz - 0.46);
@@ -5319,11 +5362,13 @@
             // Oberon: Kerak gelap bernuansa kemerahan dengan kawah berdasar gelap (Hamlet) & ejekta terang
             const base = noise.fbm3D(sx * 5.5, sy * 5.5, sz * 5.5, 4);
             let shade = 0.38 + base * 0.18;
-            for (let i = 0; i < craters.length; i++) {
-              const c = craters[i];
-              const d = Math.hypot(sx - c.cx, sy - c.cy, sz - c.cz);
-              if (d < c.cr * 1.35) {
-                const norm = d / c.cr;
+            for (let i = 0; i < rowCraters.length; i++) {
+              const c = rowCraters[i];
+              const dx = sx - c.cx, dy = sy - c.cy, dz = sz - c.cz;
+              const d2 = dx * dx + dy * dy + dz * dz;
+              const maxR = c.cr * 1.35;
+              if (d2 < maxR * maxR) {
+                const norm = Math.sqrt(d2) / c.cr;
                 if (norm < 0.72) shade -= 0.16 * (1 - norm);
                 else shade += 0.18 * (1 - (norm - 0.72) / 0.63);
               }
@@ -5397,10 +5442,11 @@
               const grooves = Math.sin((sy * 34.0 + sz * 16.0 + base * 2.5)) * 0.045;
               shade += grooves;
             }
-            for (let i = 0; i < craters.length; i++) {
-              const c = craters[i];
-              const d = Math.hypot(sx - c.cx, sy - c.cy, sz - c.cz);
-              if (d < c.cr) shade -= (type === 'phobos' ? 0.12 : 0.07) * (1 - d / c.cr);
+            for (let i = 0; i < rowCraters.length; i++) {
+              const c = rowCraters[i];
+              const dx = sx - c.cx, dy = sy - c.cy, dz = sz - c.cz;
+              const d2 = dx * dx + dy * dy + dz * dz;
+              if (d2 < c.cr * c.cr) shade -= (type === 'phobos' ? 0.12 : 0.07) * (1 - Math.sqrt(d2) / c.cr);
             }
             shade = Math.max(0.16, Math.min(0.82, shade));
             r = shade * 158; g = shade * 142; b = shade * 130;
@@ -5420,10 +5466,11 @@
             // Satelit es-karbon sangat gelap (Proteus, Dysnomia — albedo rendah ~0.05)
             const n = noise.fbm3D(sx * 5.5, sy * 5.5, sz * 5.5, 4);
             let shade = 0.34 + n * 0.16;
-            for (let i = 0; i < craters.length; i++) {
-              const c = craters[i];
-              const d = Math.hypot(sx - c.cx, sy - c.cy, sz - c.cz);
-              if (d < c.cr) shade -= 0.08 * (1 - d / c.cr);
+            for (let i = 0; i < rowCraters.length; i++) {
+              const c = rowCraters[i];
+              const dx = sx - c.cx, dy = sy - c.cy, dz = sz - c.cz;
+              const d2 = dx * dx + dy * dy + dz * dz;
+              if (d2 < c.cr * c.cr) shade -= 0.08 * (1 - Math.sqrt(d2) / c.cr);
             }
             shade = Math.max(0.16, Math.min(0.68, shade));
             r = shade * 138; g = shade * 134; b = shade * 140;
@@ -12883,9 +12930,12 @@
         } catch (e) { resolve(null); }
       });
     };
-    async function getPlanetTexture(type, seed, width, height) {
+    function makePlanetTexKey(type, seed, width, height) {
       const ver = type === 'neptune' ? 'v13' : (type === 'ceres' ? 'v11' : TEX_CACHE_VER);
-      const key = `${ver}|${type}|${seed}|${width}x${height}`;
+      return `${ver}|${type}|${seed}|${width}x${height}`;
+    }
+    async function getCachedPlanetTextureOnly(type, seed, width, height) {
+      const key = makePlanetTexKey(type, seed, width, height);
       try {
         const blob = await texDbOp('readonly', (st) => st.get(key));
         if (blob) {
@@ -12901,14 +12951,116 @@
           tex.anisotropy = getTexAnisotropy();
           return tex;
         }
-      } catch (e) { /* lanjut generate */ }
-      const tex = type === 'earth_night'
-        ? createEarthNightTexture(width, height)
-        : createPlanetTexture(type, seed, width, height);
+      } catch (e) { /* cache miss */ }
+      return null;
+    }
+    function cachePlanetTextureToDb(tex, type, seed, width, height) {
+      const key = makePlanetTexKey(type, seed, width, height);
       try {
         tex.image.toBlob((b) => { if (b) texDbOp('readwrite', (st) => { st.put(b, key); return null; }); }, 'image/png');
       } catch (e) { /* abaikan */ }
+    }
+    async function getPlanetTexture(type, seed, width, height) {
+      const cached = await getCachedPlanetTextureOnly(type, seed, width, height);
+      if (cached) return cached;
+      const tex = type === 'earth_night'
+        ? createEarthNightTexture(width, height)
+        : createPlanetTexture(type, seed, width, height);
+      cachePlanetTextureToDb(tex, type, seed, width, height);
       return tex;
+    }
+
+    // Antrean upgrade tekstur 2K/1K progresif di latar belakang pasca-cold-load (prioritas instan saat planet diklik)
+    const pendingHiResTextureJobs = [];
+    let earthVectorAtlasApplied = false;
+    let _hiResUpgradeRunning = false;
+    let _hiResUpgradeTimer = 0;
+
+    function runNextHiResTextureJob() {
+      if (_hiResUpgradeRunning || pendingHiResTextureJobs.length === 0) return;
+      if (
+        (typeof isRecording !== 'undefined' && isRecording) ||
+        (typeof modeTransition !== 'undefined' && modeTransition.active) ||
+        (typeof lineupExit !== 'undefined' && lineupExit.active)
+      ) {
+        _hiResUpgradeTimer = setTimeout(() => scheduleNextHiResTextureUpgrade(false), 450);
+        return;
+      }
+      const job = pendingHiResTextureJobs.shift();
+      if (!job) return;
+      if ((job.isEarth && job.kind === 'planet' && earthVectorAtlasApplied) || (job.kind === 'earth_night' && earthVectorAtlasApplied)) {
+        scheduleNextHiResTextureUpgrade(false);
+        return;
+      }
+      _hiResUpgradeRunning = true;
+      (async () => {
+        try {
+          const hiTex = await getPlanetTexture(job.type, job.seed, job.width, job.height);
+          if (job.kind === 'planet' && job.mat) {
+            if (job.isEarth && earthVectorAtlasApplied) {
+              hiTex.dispose();
+            } else {
+              const oldMap = job.mat.map;
+              const oldBump = job.mat.bumpMap;
+              job.mat.map = hiTex;
+              if (job.needsBump) {
+                job.mat.bumpMap = createBumpTextureFromAlbedo(hiTex, job.isEarth);
+              }
+              job.mat.needsUpdate = true;
+              if (oldMap && oldMap !== hiTex) oldMap.dispose();
+              if (oldBump && oldBump !== job.mat.bumpMap) oldBump.dispose();
+              if (typeof requestRenderFrames === 'function') requestRenderFrames(8);
+            }
+          } else if (job.kind === 'earth_clouds' && earthCloudUniforms) {
+            const oldCloud = earthCloudUniforms.uCloudMap.value;
+            earthCloudUniforms.uCloudMap.value = hiTex;
+            if (oldCloud && oldCloud !== hiTex) oldCloud.dispose();
+            if (typeof requestRenderFrames === 'function') requestRenderFrames(6);
+          } else if (job.kind === 'earth_night' && earthNightUniformRef) {
+            if (earthVectorAtlasApplied) {
+              hiTex.dispose();
+            } else {
+              const oldNight = earthNightUniformRef.value;
+              earthNightUniformRef.value = hiTex;
+              if (oldNight && oldNight !== hiTex) oldNight.dispose();
+              if (typeof requestRenderFrames === 'function') requestRenderFrames(6);
+            }
+          }
+        } catch (_) {
+          // Pertahankan tekstur preview jika upgrade gagal
+        } finally {
+          _hiResUpgradeRunning = false;
+          if (pendingHiResTextureJobs.length > 0) scheduleNextHiResTextureUpgrade(false);
+        }
+      })();
+    }
+
+    function scheduleNextHiResTextureUpgrade(urgent = false) {
+      if (_hiResUpgradeRunning || pendingHiResTextureJobs.length === 0) return;
+      if (_hiResUpgradeTimer) {
+        clearTimeout(_hiResUpgradeTimer);
+        _hiResUpgradeTimer = 0;
+      }
+      if (urgent) {
+        _hiResUpgradeTimer = setTimeout(runNextHiResTextureJob, 24);
+      } else if (typeof requestIdleCallback === 'function') {
+        requestIdleCallback(() => runNextHiResTextureJob(), { timeout: 900 });
+      } else {
+        _hiResUpgradeTimer = setTimeout(runNextHiResTextureJob, 140);
+      }
+    }
+
+    function prioritizeHiResTextureUpgrade(bodyId) {
+      if (!bodyId || pendingHiResTextureJobs.length === 0) return;
+      let moved = false;
+      for (let i = pendingHiResTextureJobs.length - 1; i >= 0; i--) {
+        if (pendingHiResTextureJobs[i].id === bodyId) {
+          const [job] = pendingHiResTextureJobs.splice(i, 1);
+          pendingHiResTextureJobs.unshift(job);
+          moved = true;
+        }
+      }
+      if (moved) scheduleNextHiResTextureUpgrade(true);
     }
 
     // ===== BAGIAN: JS_06_SUB_BANGUN_PLANET_SATELIT =====
@@ -13127,7 +13279,18 @@
             ? (isMobileDevice ? 512 : 1024)
             : (data.isComet ? 256 : 512);
         const texSizeH = texSizeW / 2;
-        const tex = await getPlanetTexture(data.textureType, data.seed, texSizeW, texSizeH);
+        let tex = null;
+        let needsHiResUpgrade = false;
+        if (texSizeW > 512) {
+          tex = await getCachedPlanetTextureOnly(data.textureType, data.seed, texSizeW, texSizeH);
+          if (!tex) {
+            // Cold load: bangun preview 512×256 dulu agar loading instan (< 4 dtk), lalu upgrade ke 2K/1K di latar belakang
+            tex = createPlanetTexture(data.textureType, data.seed, 512, 256);
+            needsHiResUpgrade = true;
+          }
+        } else {
+          tex = await getPlanetTexture(data.textureType, data.seed, texSizeW, texSizeH);
+        }
         const planetGeo = data.isBilobed
           ? createBilobedCometGeometry(data.radius, data.seed)
           : (data.isComet || data.irregular)
@@ -13146,7 +13309,7 @@
         let earthCloudTex = null;
         if (data.id === 'earth') {
           const rCanvas = document.createElement('canvas');
-          rCanvas.width = isMobileDevice ? 512 : 1024;
+          rCanvas.width = (isMobileDevice || needsHiResUpgrade) ? 512 : 1024;
           rCanvas.height = rCanvas.width / 2;
           const rCtx = rCanvas.getContext('2d');
           const rMask = createEarthLandMask(rCanvas.width, rCanvas.height);
@@ -13163,8 +13326,29 @@
           earthRoughMap.wrapT = THREE.ClampToEdgeWrapping;
           earthRoughMap.anisotropy = getTexAnisotropy();
 
-          earthNightTex = await getPlanetTexture('earth_night', 3031, isMobileDevice ? 512 : 1024, isMobileDevice ? 256 : 512);
-          earthCloudTex = await getPlanetTexture('earth_clouds', 909, isMobileDevice ? 512 : 1024, isMobileDevice ? 256 : 512);
+          const nightW = isMobileDevice ? 512 : 1024;
+          const nightH = nightW / 2;
+          if (nightW > 512) {
+            earthNightTex = await getCachedPlanetTextureOnly('earth_night', 3031, nightW, nightH);
+            if (!earthNightTex) {
+              earthNightTex = createEarthNightTexture(512, 256);
+              pendingHiResTextureJobs.push({ id: 'earth', kind: 'earth_night', type: 'earth_night', seed: 3031, width: nightW, height: nightH });
+            }
+          } else {
+            earthNightTex = await getPlanetTexture('earth_night', 3031, nightW, nightH);
+          }
+
+          const cloudW = isMobileDevice ? 512 : 1024;
+          const cloudH = cloudW / 2;
+          if (cloudW > 512) {
+            earthCloudTex = await getCachedPlanetTextureOnly('earth_clouds', 909, cloudW, cloudH);
+            if (!earthCloudTex) {
+              earthCloudTex = createPlanetTexture('earth_clouds', 909, 512, 256);
+              pendingHiResTextureJobs.push({ id: 'earth', kind: 'earth_clouds', type: 'earth_clouds', seed: 909, width: cloudW, height: cloudH });
+            }
+          } else {
+            earthCloudTex = await getPlanetTexture('earth_clouds', 909, cloudW, cloudH);
+          }
         }
 
         // Relief permukaan prosedural (bumpMap) untuk dunia berbatu/berkawah/es (biaya GPU nyaris nol)
@@ -13259,6 +13443,19 @@
           metalness: data.isMetallic ? 0.56 : (data.id === 'earth' ? 0.08 : 0.02),
           dithering: true,
         });
+        if (needsHiResUpgrade) {
+          pendingHiResTextureJobs.push({
+            id: data.id,
+            kind: 'planet',
+            type: data.textureType,
+            seed: data.seed,
+            width: texSizeW,
+            height: texSizeH,
+            needsBump,
+            isEarth: data.id === 'earth',
+            mat: planetMat,
+          });
+        }
         if (!data.moons || data.moons.length === 0) {
           clampMaterialHdrBelowBloom(planetMat, 1.06);
           const wrapMicroMat = (mat, baseR, mType) => {
@@ -18025,6 +18222,39 @@ transformed = vec3(
       if (typeof syncRulerButtonsVisibility === 'function') syncRulerButtonsVisibility();
     }
 
+    function abortLineupExitToNormalVisuals() {
+      if (!lineupExit.active) return;
+      lineupExit.active = false;
+      lineupExit._justFinished = false;
+      if (!lineupExit.moonsRevealed) {
+        lineupExit.moonsRevealed = true;
+        moonGroups.forEach((g) => (g.visible = !!state.layers.moons));
+        moonOrbitLines.forEach((l) => (l.visible = !(isRecording && !recordShowOrbits) && !!state.layers.moons && !!state.layers.moonOrbits));
+      }
+      if (sunTiltGroup) {
+        sunTiltGroup.position.set(0, 0, 0);
+        sunTiltGroup.scale.setScalar(1.0);
+      }
+      if (sunCoronaSprite) {
+        sunCoronaSprite.position.set(0, 0, 0);
+        sunCoronaSprite.scale.set(52, 52, 1);
+        if (sunCoronaSprite.material && sunCoronaSprite.material.uniforms && sunCoronaSprite.material.uniforms.uOpacity) {
+          sunCoronaSprite.material.uniforms.uOpacity.value = 0.96;
+        }
+      }
+      lineupState.sunReveal = 1.0;
+      if (sunUniforms) {
+        sunUniforms.uLineupSoft.value = 0.0;
+        sunUniforms.uReveal.value = 1.0;
+      }
+      if (sunProminenceUniforms) sunProminenceUniforms.uReveal.value = 1.0;
+      sunLight.position.set(0, 0, 0);
+      ambientLight.intensity = 0.14;
+      for (let i = 0; i < scalableGroups.length; i++) {
+        scalableGroups[i].scale.setScalar(state.bodyScale);
+      }
+    }
+
     function setSimulationMode(newMode) {
       if (state.lineupMode) {
         const sameMode = state.mode === newMode;
@@ -18032,6 +18262,8 @@ transformed = vec3(
         if (sameMode) return;
       }
       if (state.mode === newMode) return;
+      // Hentikan animasi keluar Size Lineup yang masih berjalan agar targetMode lama (mis. galaxy) tidak menimpa perpindahan mode baru
+      abortLineupExitToNormalVisuals();
       const prevMode = state.mode;
       // Pertahankan fokus objek saat berpindah Heliosentris <-> Heliks jika user sedang mengunci objek tertentu
       const keepFocusItem = (
@@ -18279,6 +18511,7 @@ transformed = vec3(
       plutoBaryFollowActive = false;
       state.selectedId = id;
       state.isOverview = false;
+      if (typeof prioritizeHiResTextureUpgrade === 'function') prioritizeHiResTextureUpgrade(id);
       hasPrevTargetPos = false;
       hasPrevDaySunRel = false;
       if (!modeTransition.active || modeTransition.progress > 0) cameraTransition._modeSyncId = 0;
@@ -19792,6 +20025,7 @@ transformed = vec3(
         eMat.bumpMap = newBump;
         eMat.needsUpdate = true;
         if (earthNightUniformRef) earthNightUniformRef.value = newNight;
+        earthVectorAtlasApplied = true;
 
         if (oldMap) oldMap.dispose();
         if (oldRough) oldRough.dispose();
@@ -21540,6 +21774,7 @@ transformed = vec3(
     function resetAllSettings() {
       stopAutoTour();
       if (state.lineupMode) setLineupMode(false, { skipRestoreMode: true });
+      abortLineupExitToNormalVisuals();
       if (state.freeCam) setFreeCamMode(false);
       if (state.selectedConstellationIdx !== -1) exitConstellationMode(false);
       setCinematicHidden(false);
@@ -21565,9 +21800,14 @@ transformed = vec3(
         syncRecLockedToggleUI();
       }
 
-      // Reset kecepatan waktu & status putar (default 0.0x = 2,0 hari/dtk)
+      // Reset kecepatan waktu, jam kosmik & status putar (default 0.0x = 2,0 hari/dtk)
       state.isLiveRate = false;
       state.customDaysPerSec = null;
+      liveSyncTransition.active = false;
+      state.elapsedEarthYears = 0;
+      state.elapsedCosmicMyr = 0;
+      state.galaxyTime = 0;
+      state.galacticOrbitAngle = GALAXY_LIVE_ORBIT_ANGLE;
       if (!state.isPlaying) togglePlayPause();
       state.timeScale = 0.0;
       if (speedSlider) {
@@ -21577,6 +21817,8 @@ transformed = vec3(
       if (speedValue) speedValue.textContent = '0.0x';
       closeNasaTimeBar(true);
       if (typeof syncNasaTimeControlsUI === 'function') syncNasaTimeControlsUI();
+      lastClockUiUpdate = 0;
+      if (typeof updateCosmicClockUI === 'function') updateCosmicClockUI(performance.now());
 
       // Reset skala ukuran benda langit
       state.bodyScale = 1.0;
@@ -21673,6 +21915,9 @@ transformed = vec3(
         setSimulationMode('heliocentric');
         if (isRecording) syncAllOrbitLinesVisibility();
       } else {
+        setGalaxyVisualAlpha(0.0);
+        setFlowVisualAlpha(0.0);
+        setTrailsVisualAlpha(0.0);
         resetToOverview();
       }
 
@@ -26995,6 +27240,9 @@ transformed = vec3(
           loader.style.opacity = '0';
           setTimeout(() => loader.remove(), 600);
         }, 200);
+        if (pendingHiResTextureJobs.length > 0) {
+          setTimeout(() => scheduleNextHiResTextureUpgrade(false), 650);
+        }
       } catch (err) {
         console.error('Kesalahan inisialisasi simulasi Tata Surya:', err);
         setStatus(uiStr('loadError'));
