@@ -2,7 +2,7 @@
 
 🌐 **Language:** **English** | [Bahasa Indonesia](README.id.md)
 
-![Three.js](https://img.shields.io/badge/Three.js-v0.165.0-0a84ff?style=flat-square&logo=threedotjs&logoColor=white)
+![Three.js](https://img.shields.io/badge/Three.js-v0.187.0-0a84ff?style=flat-square&logo=threedotjs&logoColor=white)
 ![WebGL2](https://img.shields.io/badge/WebGL2-SSAA_2x_%2B_4x_MSAA_%2B_Bloom-38bdf8?style=flat-square)
 ![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-Clear_Obsidian_Glass_HUD-1e293b?style=flat-square&logo=tailwindcss&logoColor=white)
 ![Bilingual](https://img.shields.io/badge/Language-EN%20%2F%20ID-10b981?style=flat-square)
@@ -114,7 +114,7 @@ This project is a **single-file HTML** application with no build step or local p
 
 ## 🛠️ Tech Stack
 
-* **Three.js (`v0.165.0`)**: WebGL2 3D rendering, custom GLSL shaders, `InstancedMesh`, anti-flicker dynamic depth buffering, screen-space GPU anti-aliased lines, distance-based LOD, and **`Ultra SSAA (2×)` RGSS (desktop default, except Firefox) + `4× MSAA` (SSAA OFF Chromium) + `GLSL fwidth` AA + `SMAAPass` (non-MSAA, Firefox default) + `UnrealBloomPass`**
+* **Three.js (`v0.187.0`)**: WebGL2 3D rendering, custom GLSL shaders, `InstancedMesh`, anti-flicker dynamic depth buffering, screen-space GPU anti-aliased lines, distance-based LOD, and **`Ultra SSAA (2×)` RGSS (desktop default, except Firefox) + `4× MSAA` (SSAA OFF Chromium) + `GLSL fwidth` AA + `SMAAPass` (non-MSAA, Firefox default) + `UnrealBloomPass`**
 * **TopoJSON (`world-atlas@2/countries-110m`)**: Earth borders & coastlines with a zero-dependency decoder and procedural fallback
 * **Tailwind CSS**: Responsive colorless **Clear Obsidian Crystal Glass** HUD (*Dark Obsidian / Frosted Ice Light theme toggle*, *Adaptive Split* layout with pure-GPU `translate3d` collapsible bottom sheet, seamless *inner-hairline* pills & anti-wash-out floating buttons, *Luminous Touch Halo* sliders, *Jelly Stretch* tactile switches, and zero-flicker `0.24s` single-layer glass popups) with native **SF Pro / SF Mono** on Apple devices and **Inter / JetBrains Mono** fallback across Desktop, Mobile Portrait & Landscape
 * **WebCodecs (`VideoEncoder` + `mp4-muxer`) & `MediaRecorder`**: Full HD MP4 video recording directly from the WebGL canvas

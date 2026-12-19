@@ -2,7 +2,7 @@
 
 🌐 **Bahasa:** [English](README.md) | **Bahasa Indonesia**
 
-![Three.js](https://img.shields.io/badge/Three.js-v0.165.0-0a84ff?style=flat-square&logo=threedotjs&logoColor=white)
+![Three.js](https://img.shields.io/badge/Three.js-v0.187.0-0a84ff?style=flat-square&logo=threedotjs&logoColor=white)
 ![WebGL2](https://img.shields.io/badge/WebGL2-SSAA_2x_%2B_4x_MSAA_%2B_Bloom-38bdf8?style=flat-square)
 ![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-Clear_Obsidian_Glass_HUD-1e293b?style=flat-square&logo=tailwindcss&logoColor=white)
 ![Bilingual](https://img.shields.io/badge/Language-ID%20%2F%20EN-10b981?style=flat-square)
@@ -114,7 +114,7 @@ Proyek ini berbentuk **single-file HTML** tanpa proses *build* atau instalasi de
 
 ## 🛠️ Teknologi yang Digunakan
 
-* **Three.js (`v0.165.0`)**: Rendering 3D WebGL2, *custom GLSL shaders*, `InstancedMesh`, *depth-buffer* dinamis *anti-flicker*, garis *screen-space* GPU anti-aliased, LOD berbasis jarak kamera, serta post-processing **`Ultra SSAA (2×)` RGSS (default desktop, kecuali Firefox) + `4× MSAA` (SSAA OFF Chromium) + `GLSL fwidth` AA + `SMAAPass` (non-MSAA, default Firefox) + `UnrealBloomPass`**
+* **Three.js (`v0.187.0`)**: Rendering 3D WebGL2, *custom GLSL shaders*, `InstancedMesh`, *depth-buffer* dinamis *anti-flicker*, garis *screen-space* GPU anti-aliased, LOD berbasis jarak kamera, serta post-processing **`Ultra SSAA (2×)` RGSS (default desktop, kecuali Firefox) + `4× MSAA` (SSAA OFF Chromium) + `GLSL fwidth` AA + `SMAAPass` (non-MSAA, default Firefox) + `UnrealBloomPass`**
 * **TopoJSON (`world-atlas@2/countries-110m`)**: Data batas negara & garis pantai Bumi dengan decoder *zero-dependency* dan *fallback* prosedural
 * **Tailwind CSS**: Tata letak antarmuka HUD responsif bergaya **Clear Obsidian Crystal Glass** (*tema Gelap Obsidian / Terang Frosted Ice*, tata letak *Adaptive Split* dengan *bottom sheet* pure-GPU `translate3d`, tepian pill *inner-hairline* anti-*wash-out*, slider *Luminous Touch Halo*, sakelar *Jelly Stretch* taktil, serta animasi popup 1-lapis `0.24s` bebas *flicker*) memakai **SF Pro / SF Mono** native di Apple dan *fallback* **Inter / JetBrains Mono** di Desktop, Mobile Portrait & Landscape
 * **WebCodecs (`VideoEncoder` + `mp4-muxer`) & `MediaRecorder`**: Perekaman video MP4 langsung dari kanvas WebGL beresolusi Full HD
